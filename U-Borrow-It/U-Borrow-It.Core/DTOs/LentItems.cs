@@ -8,4 +8,5 @@ public class LentItem
     public Guid AccountID { get; set; }
     public DateTime DateAdded { get; set; }
     public bool Active { get; set; }
+    public bool AvailableAsCollateral { get; set; }
 }

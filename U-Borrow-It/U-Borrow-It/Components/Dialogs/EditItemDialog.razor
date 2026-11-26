@@ -11,6 +11,11 @@
                         Style="width: 100%; resize: none;" />
     </RadzenFormField>
 
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+        <RadzenCheckBox @bind-Value="availableAsCollateral" Name="collateral" />
+        <RadzenLabel Text="Available as collateral" Component="collateral" />
+    </RadzenStack>
+
     @if (errorMessage != "")
     {
         <RadzenText Style="color: var(--rz-danger);">@errorMessage</RadzenText>
@@ -28,12 +33,14 @@
 
     private string title = "";
     private string description = "";
+    private bool availableAsCollateral = false;
     private string errorMessage = "";
 
     protected override void OnInitialized()
     {
         title = Item.Title;
         description = Item.Description;
+        availableAsCollateral = Item.AvailableAsCollateral;
     }
 
     private void Cancel() => DialogService.Close();
@@ -50,7 +57,8 @@
         {
             LentItemID = Item.LentItemID,
             Title = title.Trim(),
-            Description = description.Trim()
+            Description = description.Trim(),
+            AvailableAsCollateral = availableAsCollateral
         });
     }
 }
