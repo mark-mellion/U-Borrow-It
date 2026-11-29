@@ -17,6 +17,15 @@
             <RadzenText>@Loan.DateOfLoan.ToLongDateString()</RadzenText>
         </div>
         <div>
+            <RadzenText TextStyle="TextStyle.Subtitle2">Items being borrowed</RadzenText>
+            <RadzenText>@OrNone(Loan.ItemTitles)</RadzenText>
+        </div>
+
+        <div>
+            <RadzenText TextStyle="TextStyle.Subtitle2">Collateral offered</RadzenText>
+            <RadzenText>@OrNone(Loan.CollateralItemTitles)</RadzenText>
+        </div>
+        <div>
             <RadzenText TextStyle="TextStyle.Subtitle2">Expected return</RadzenText>
             <RadzenText>@Loan.DateOfExpectedReturn.ToLongDateString()</RadzenText>
         </div>

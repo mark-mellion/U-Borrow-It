@@ -30,7 +30,30 @@ else
         {
             <RadzenText Style="color: var(--rz-danger);">@borrowerError</RadzenText>
         }
-
+        @if (borrower != null)
+            {
+                @if (availableCollateralItems.Count == 0)
+                {
+                    <RadzenText>
+                        This borrower has no items available as collateral.
+                    </RadzenText>
+                }
+                else
+                {
+                    <RadzenFormField Text="Collateral items (optional)" Style="width: 100%;">
+                        <RadzenDropDown @bind-Value="selectedCollateralIds"
+                                        TValue="IEnumerable<Guid>"
+                                        Data="availableCollateralItems"
+                                        TextProperty="Title"
+                                        ValueProperty="LentItemID"
+                                        Multiple="true"
+                                        Chips="true"
+                                        AllowFiltering="true"
+                                        FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                        FilterPlaceholder="Search collateral items..." />
+                    </RadzenFormField>
+                }
+            }
         @if (availableItems.Count == 0)
         {
             <RadzenText>You have no items available to lend.</RadzenText>
@@ -98,7 +121,8 @@ else
 
     private List<LentItem> availableItems = new();
     private IEnumerable<Guid> selectedItemIds = new List<Guid>();
-
+    private List<LentItem> availableCollateralItems = new();
+    private IEnumerable<Guid> selectedCollateralIds = new List<Guid>();
     private string borrowerEmail = "";
     private BorrowerAccount? borrower;
     private string borrowerError = "";
@@ -142,6 +166,8 @@ else
     {
         borrower = null;
         borrowerError = "";
+        availableCollateralItems.Clear();
+        selectedCollateralIds = new List<Guid>();
     }
 
 // Looks up a registered user by their exact email address.
@@ -173,6 +199,8 @@ else
             else
             {
                 borrower = found;
+                availableCollateralItems = await LoanRepo.GetAvailableCollateralAsync(borrower.AccountID);
+                selectedCollateralIds = new List<Guid>();
             }
         }
         catch (Exception ex)
@@ -232,6 +260,7 @@ else
             {
                 BorrowerAccountID = borrower.AccountID,
                 LentItemIDs = selectedItemIds.ToList(),
+                CollateralItemIDs = selectedCollateralIds.ToList(),
                 DateOfLoan = dateOfLoan,
                 DateOfExpectedReturn = dateOfExpectedReturn,
                 RentalPrice = rentalPrice,

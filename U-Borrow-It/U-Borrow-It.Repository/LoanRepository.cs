@@ -58,6 +58,14 @@ public class LoanRepository : ILoanRepository
                   JOIN dbo.LoanStatus s ON s.Name = l.Status
                   WHERE lli.LentItemID = li.LentItemID
                     AND s.ReservesItems = 1)
+              AND NOT EXISTS (
+                SELECT 1
+                FROM dbo.Loan_CollateralItem lci
+                JOIN dbo.Loan l ON l.LoanID = lci.LoanID
+                JOIN dbo.LoanStatus s ON s.Name = l.Status
+                WHERE lci.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1
+                )
             ORDER BY li.Title;";
 
         var items = new List<LentItem>();
@@ -80,6 +88,66 @@ public class LoanRepository : ILoanRepository
         }
         return items;
     }
+
+    // Returns the borrower's active items marked as available for collateral.
+    // Only includes items owned by the specified account.
+    // Results are ordered alphabetically by title.
+    public async Task<List<LentItem>> GetAvailableCollateralAsync(Guid borrowerId)
+    {
+
+const string sql = @"
+    SELECT li.LentItemID, li.Title, li.[Description],
+           li.AccountID, li.DateAdded, li.Active,
+           li.AvailableAsCollateral
+    FROM dbo.LentItem li
+    WHERE li.AccountID = @BorrowerID
+      AND li.Active = 1
+      AND li.AvailableAsCollateral = 1
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.Loan_CollateralItem lci
+          JOIN dbo.Loan l ON l.LoanID = lci.LoanID
+          JOIN dbo.LoanStatus s ON s.Name = l.Status
+          WHERE lci.LentItemID = li.LentItemID
+            AND s.ReservesItems = 1
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.Loan_LentItem lli
+          JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+          JOIN dbo.LoanStatus s ON s.Name = l.Status
+          WHERE lli.LentItemID = li.LentItemID
+            AND s.ReservesItems = 1
+      )
+    ORDER BY li.Title;";
+
+        var items = new List<LentItem>();
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            items.Add(new LentItem
+            {
+                LentItemID = reader.GetGuid(0),
+                Title = reader.GetString(1),
+                Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                AccountID = reader.GetGuid(3),
+                DateAdded = reader.GetDateTime(4),
+                Active = reader.GetBoolean(5),
+                AvailableAsCollateral = reader.GetBoolean(6)
+            });
+        }
+
+        return items;
+    }
+
 
     // Creates the loan and links its items in a single transaction.
     public async Task<Guid?> CreateAsync(Guid lenderId, NewLoan loan)
@@ -105,7 +173,41 @@ public class LoanRepository : ILoanRepository
                   JOIN dbo.Loan l ON l.LoanID = lli.LoanID
                   JOIN dbo.LoanStatus s ON s.Name = l.Status
                   WHERE lli.LentItemID = li.LentItemID
-                    AND s.ReservesItems = 1)";
+                    AND s.ReservesItems = 1)
+            AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_CollateralItem lci
+                  JOIN dbo.Loan l ON l.LoanID = lci.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = l.Status
+                  WHERE lci.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1
+                )";
+        // Checks item belongs to the borrow, is active and marked as available. 
+        // is not currently being used as collat, or as an item to lend.
+        const string insertCollateralSql = @"
+            INSERT INTO dbo.Loan_CollateralItem (LoanID, LentItemID)
+            SELECT @LoanID, li.LentItemID
+            FROM dbo.LentItem li WITH (UPDLOCK, HOLDLOCK)
+            WHERE li.LentItemID = @CollateralItemID
+            AND li.AccountID = @BorrowerAccountID
+            AND li.Active = 1
+            AND li.AvailableAsCollateral = 1
+            AND NOT EXISTS (
+                SELECT 1
+                FROM dbo.Loan_CollateralItem lci
+                JOIN dbo.Loan l ON l.LoanID = lci.LoanID
+                JOIN dbo.LoanStatus s ON s.Name = l.Status
+                WHERE lci.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM dbo.Loan_LentItem lli
+                JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+                JOIN dbo.LoanStatus s ON s.Name = l.Status
+                WHERE lli.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1
+            );";
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
@@ -142,6 +244,29 @@ public class LoanRepository : ILoanRepository
                 return null;
             }
         }
+
+
+        // Associates the borrower's selected collateral with the new loan.
+        // Rejects the proposal if any collateral item is unavailable.
+        foreach (var collateralItemId in loan.CollateralItemIDs.Distinct())
+        {
+            await using var collateralCmd =
+                new SqlCommand(insertCollateralSql, conn, transaction);
+
+            collateralCmd.Parameters.AddWithValue("@LoanID", loanId);
+            collateralCmd.Parameters.AddWithValue("@CollateralItemID", collateralItemId);
+            collateralCmd.Parameters.AddWithValue(
+                "@BorrowerAccountID", loan.BorrowerAccountID);
+
+            int rowsAffected = await collateralCmd.ExecuteNonQueryAsync();
+
+            if (rowsAffected == 0)
+            {
+                await transaction.RollbackAsync();
+                return null;
+            }
+        }
+
 
         await transaction.CommitAsync();
         return loanId;
@@ -293,8 +418,16 @@ public class LoanRepository : ILoanRepository
                    l.LossPenalty,
                    l.ReturnConditionsMet,
                    l.ReturnedDamaged,
-                   l.ReturnNotes
-            FROM dbo.Loan l
+                   l.ReturnNotes,
+                    (
+                        SELECT STRING_AGG(ci.Title, ', ')
+                            WITHIN GROUP (ORDER BY ci.Title)
+                        FROM dbo.Loan_CollateralItem lci
+                        JOIN dbo.LentItem ci
+                            ON ci.LentItemID = lci.LentItemID
+                        WHERE lci.LoanID = l.LoanID
+                    ) AS CollateralItemTitles
+                    FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
             CROSS APPLY (
                 SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
@@ -331,7 +464,8 @@ public class LoanRepository : ILoanRepository
             LossPenalty                 = reader.IsDBNull(10) ? null : reader.GetString(10),
             ReturnConditionsMet         = reader.IsDBNull(11) ? null : reader.GetBoolean(11),
             ReturnedDamaged             = reader.IsDBNull(12) ? null : reader.GetBoolean(12),
-            ReturnNotes                 = reader.IsDBNull(13) ? null : reader.GetString(13)
+            ReturnNotes = reader.IsDBNull(13) ? null : reader.GetString(13),
+            CollateralItemTitles = reader.IsDBNull(14) ? "" : reader.GetString(14)
         };
     }
 
