@@ -278,8 +278,8 @@ const string sql = @"
         return string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();
     }
 
-    // Returns the lender's open loans with the borrower's name
-    // and the loaned item titles, ordered by due date.
+    // Returns the lender's pending and active loans with the
+    // borrower's name and item titles, soonest due first.
     public async Task<List<ActiveLoan>> GetActiveLoansAsync(Guid lenderId)
     {
         const string sql = @"
@@ -288,8 +288,7 @@ const string sql = @"
                    items.ItemTitles,
                    l.DateOfLoan,
                    l.DateOfExpectedReturn,
-                   l.Status,
-                   l.BorrowerAccountID
+                   l.Status
             FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
             JOIN dbo.LoanStatus s ON s.Name = l.Status
@@ -298,7 +297,7 @@ const string sql = @"
                 FROM dbo.Loan_LentItem lli
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
-            WHERE (l.LenderID = @LenderID OR l.BorrowerAccountID = @LenderID)
+            WHERE l.LenderID = @LenderID
               AND s.ReservesItems = 1
             ORDER BY l.DateOfExpectedReturn;";
 
@@ -317,13 +316,11 @@ const string sql = @"
                 ItemTitles           = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 DateOfLoan           = reader.GetDateTime(3),
                 DateOfExpectedReturn = reader.GetDateTime(4),
-                Status               = reader.GetString(5),
-                IsBorrower = reader.GetGuid(6) == lenderId
+                Status               = reader.GetString(5)
             });
         }
         return loans;
     }
-
     
     public async Task<bool> ActivateAsync(Guid loanId, Guid borrowerId)
     {

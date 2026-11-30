@@ -20,16 +20,17 @@ public class BorrowerAccount
     public string Name { get; set; } = "";
 }
 
-// A loan that hasn't been returned yet, for the Active Loans page
+// A loan that reserves its items (Pending or Active),
+// for the My Lending and My Borrowing pages.
 public class ActiveLoan
 {
     public Guid LoanID { get; set; }
     public string BorrowerName { get; set; } = "";
+    public string LenderName { get; set; } = "";
     public string ItemTitles { get; set; } = "";
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public string Status { get; set; } = "";
-    public bool IsBorrower { get; set; }
 }
 
 public static class LoanStatuses
