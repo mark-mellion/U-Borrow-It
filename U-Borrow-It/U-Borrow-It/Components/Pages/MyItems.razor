@@ -39,6 +39,12 @@ else
     <div>
         <input @bind="newTitle" placeholder="Title" maxlength="100" />
         <input @bind="newDescription" placeholder="Description (optional)" maxlength="2000" />
+
+        <label>
+            <input type="checkbox" @bind="newAvailableAsCollateral" />
+            Available as collateral
+        </label>
+
         <button @onclick="SaveItem">Save</button>
     </div>
 
@@ -83,6 +89,7 @@ else
 
     private string newTitle = "";
     private string newDescription = "";
+    private bool newAvailableAsCollateral = false;
     private string errorMessage = "";
     private List<LentItem> items = new();
     private string activeSearch = "";
@@ -124,9 +131,10 @@ else
 
         try
         {
-            await Repo.AddAsync(accountId, newTitle.Trim(), newDescription.Trim());
+            await Repo.AddAsync( accountId, newTitle.Trim(), newDescription.Trim(), newAvailableAsCollateral);
             newTitle = "";
             newDescription = "";
+            newAvailableAsCollateral = false;
             await LoadItems();
         }
         catch (Exception ex)
@@ -237,9 +245,8 @@ else
 
             try
             {
-                bool updated = await Repo.UpdateAsync(
-                    item.LentItemID, accountId, changes.Title, changes.Description);
-
+                bool updated = await Repo.UpdateAsync( 
+                    item.LentItemID, accountId, changes.Title, changes.Description, changes.AvailableAsCollateral);
                 if (!updated)
                 {
                     errorMessage = "That item couldn't be found. It may have been deleted.";

@@ -16,6 +16,7 @@ public interface ILoanRepository
     Task<bool> CancelAsync(Guid loanId, Guid lenderId);
     Task<bool> CloseAsync(Guid loanId, Guid lenderId, LoanReturn loanReturn);
 
+    Task<List<LentItem>> GetAvailableCollateralAsync(Guid borrowerId);
     Task<LoanDetails?> GetDetailsAsync(Guid loanId, Guid lenderId);
     Task<List<LoanHistoryEntry>> GetHistoryAsync(Guid lenderId);
 }

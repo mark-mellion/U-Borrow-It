@@ -19,25 +19,32 @@ public class LentItemRepository : ILentItemRepository
 // Creates a new item in the SQL Server database.
 // Associates the item with the specified account ID.
 // New items are marked active and assigned the current date.
-    public async Task AddAsync(Guid accountId, string title, string description)
+
+    public async Task AddAsync(Guid accountId, string title, string description, bool availableAsCollateral)
     {
         const string sql = @"
-            INSERT INTO dbo.LentItem (Title, [Description], AccountID, DateAdded, Active)
-            VALUES (@Title, @Description, @AccountID, GETDATE(), 1);";
+            INSERT INTO dbo.LentItem
+                (Title, [Description], AccountID, DateAdded, Active, AvailableAsCollateral)
+            VALUES
+                (@Title, @Description, @AccountID, GETDATE(), 1, @AvailableAsCollateral);";
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
+
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@Title", title);
         cmd.Parameters.AddWithValue("@Description", description);
         cmd.Parameters.AddWithValue("@AccountID", accountId);
+        cmd.Parameters.AddWithValue("@AvailableAsCollateral", availableAsCollateral);
+
         await cmd.ExecuteNonQueryAsync();
     }
+
 
     public async Task<List<LentItem>> GetForAccountAsync(Guid accountId)
     {
         const string sql = @"
-            SELECT LentItemID, Title, [Description], AccountID, DateAdded, Active
+            SELECT LentItemID, Title, [Description], AccountID, DateAdded, Active, AvailableAsCollateral
             FROM dbo.LentItem
             WHERE AccountID = @AccountID AND Active = 1
             ORDER BY DateAdded DESC;";
@@ -57,7 +64,8 @@ public class LentItemRepository : ILentItemRepository
                 Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 AccountID   = reader.GetGuid(3),
                 DateAdded   = reader.GetDateTime(4),
-                Active      = reader.GetBoolean(5)
+                Active      = reader.GetBoolean(5),
+                AvailableAsCollateral = reader.GetBoolean(6)
             });
         }
         return items;
@@ -84,26 +92,34 @@ public class LentItemRepository : ILentItemRepository
         return rowsAffected > 0;
     }
 
-        public async Task<bool> UpdateAsync(Guid lentItemId, Guid accountId, string title, string description)
+
+    public async Task<bool> UpdateAsync(
+        Guid lentItemId, Guid accountId, string title,
+        string description, bool availableAsCollateral)
     {
         const string sql = @"
             UPDATE dbo.LentItem
             SET Title = @Title,
-                [Description] = @Description
+                [Description] = @Description,
+                AvailableAsCollateral = @AvailableAsCollateral
             WHERE LentItemID = @LentItemID
-              AND AccountID = @AccountID
-              AND Active = 1;";
+            AND AccountID = @AccountID
+            AND Active = 1;";
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
+
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@Title", title);
         cmd.Parameters.AddWithValue("@Description", description);
+        cmd.Parameters.AddWithValue("@AvailableAsCollateral", availableAsCollateral);
         cmd.Parameters.AddWithValue("@LentItemID", lentItemId);
         cmd.Parameters.AddWithValue("@AccountID", accountId);
+
         int rowsAffected = await cmd.ExecuteNonQueryAsync();
         return rowsAffected > 0;
     }
+
 
 // Searches for active items belonging to the specified account.
 // Uses CHARINDEX to find titles containing the search text.
@@ -112,7 +128,7 @@ public async Task<List<LentItem>> SearchForAccountAsync(
     Guid accountId, string searchText)
 {
     const string sql = @"
-        SELECT LentItemID, Title, [Description], AccountID, DateAdded, Active
+        SELECT LentItemID, Title, [Description], AccountID, DateAdded, Active, AvailableAsCollateral
         FROM dbo.LentItem
         WHERE AccountID = @AccountID
           AND Active = 1
@@ -145,7 +161,8 @@ public async Task<List<LentItem>> SearchForAccountAsync(
                     Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
                     AccountID = reader.GetGuid(3),
                     DateAdded = reader.GetDateTime(4),
-                    Active = reader.GetBoolean(5)
+                    Active = reader.GetBoolean(5),
+                    AvailableAsCollateral = reader.GetBoolean(6)
                 });
             }
 

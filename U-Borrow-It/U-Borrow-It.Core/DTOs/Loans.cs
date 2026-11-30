@@ -4,6 +4,7 @@ public class NewLoan
 {
     public Guid BorrowerAccountID { get; set; }
     public List<Guid> LentItemIDs { get; set; } = new();
+    public List<Guid> CollateralItemIDs { get; set; } = new();
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public decimal? RentalPrice { get; set; }
@@ -28,6 +29,7 @@ public class ActiveLoan
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public string Status { get; set; } = "";
+    public bool IsBorrower { get; set; }
 }
 
 public static class LoanStatuses
@@ -54,6 +56,7 @@ public class LoanDetails
     public bool? ReturnConditionsMet { get; set; }
     public bool? ReturnedDamaged { get; set; }
     public string? ReturnNotes { get; set; }
+    public string CollateralItemTitles { get; set; } = "";
 }
 
 public class LoanReturn
