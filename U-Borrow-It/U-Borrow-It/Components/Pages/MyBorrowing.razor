@@ -1,0 +1,169 @@
+@page "/my-borrowing"
+@attribute [Authorize]
+@using System.Security.Claims
+@using U_Borrow_It.Core.Interfaces
+@using U_Borrow_It.Components.Dialogs
+@using U_Borrow_It.Core.DTOs
+@inject ILoanRepository LoanRepo
+@inject IAccountRepository AccountRepo
+@inject DialogService DialogService
+
+<PageTitle>My Borrowing</PageTitle>
+
+<h3>My Borrowing</h3>
+
+@if (loading)
+{
+    <p>Loading…</p>
+}
+else if (!accountLinked)
+{
+    <p>Your login isn't linked to an account yet, so there are no loans to show. Please contact an administrator.</p>
+}
+else
+{
+    @if (successMessage != "")
+    {
+        <p style="color: green;">@successMessage</p>
+    }
+    @if (errorMessage != "")
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+
+    @if (loans.Count == 0)
+    {
+        <p>You aren't borrowing anything right now.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var loan in loans)
+            {
+                var label = LoanStatusDisplay.Label(loan.Status, loan.DateOfExpectedReturn);
+                <li>
+                    <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+                    <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
+                        @loan.ItemTitles
+                    </button>
+                    borrowed from @loan.LenderName,
+                    @(loan.Status == LoanStatuses.Pending
+                        ? "awaiting your approval"
+                        : $"due {loan.DateOfExpectedReturn.ToShortDateString()}")
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
+
+    private Guid accountId;
+    private bool accountLinked = false;
+    private bool loading = true;
+    private string errorMessage = "";
+    private string successMessage = "";
+    private List<ActiveLoan> loans = new();
+
+// Looks up the signed-in user's AccountID, then loads what they're borrowing.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateTask;
+            var userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId != null)
+            {
+                var foundId = await AccountRepo.GetAccountIdForUserAsync(userId);
+                if (foundId != null)
+                {
+                    accountId = foundId.Value;
+                    accountLinked = true;
+                    await LoadLoans();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not load your account: " + ex.Message;
+            accountLinked = true; // Show the error instead of the "not linked" message
+        }
+
+        loading = false;
+    }
+
+    private async Task LoadLoans()
+    {
+        try
+        {
+            loans = await LoanRepo.GetBorrowedLoansAsync(accountId);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not load loans: " + ex.Message;
+        }
+    }
+
+// Shows the loan's details. A borrower's only action is accepting a pending loan.
+    private async Task OpenDetails(ActiveLoan loan)
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        LoanDetails? details;
+        try
+        {
+            details = await LoanRepo.GetDetailsAsync(loan.LoanID, accountId);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not load loan: " + ex.Message;
+            return;
+        }
+
+        if (details == null)
+        {
+            errorMessage = "That loan couldn't be found.";
+            await LoadLoans();
+            return;
+        }
+
+        var result = await DialogService.OpenAsync<LoanDetailsDialog>(
+            details.ItemTitles,
+            new Dictionary<string, object>
+            {
+                { "Loan", details },
+                { "IsBorrower", true }
+            },
+            new DialogOptions
+            {
+                ShowClose = true,
+                CloseDialogOnOverlayClick = true,
+                Width = "min(700px, calc(100vw - 4rem))"
+            });
+
+        if (result is LoanDetailsResult.Activate)
+        {
+            try
+            {
+                if (await LoanRepo.ActivateAsync(loan.LoanID, accountId))
+                {
+                    successMessage = "Loan accepted.";
+                }
+                else
+                {
+                    errorMessage = "That loan's status has already changed. The list has been refreshed.";
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Could not accept loan: " + ex.Message;
+            }
+
+            await LoadLoans();
+        }
+    }
+}

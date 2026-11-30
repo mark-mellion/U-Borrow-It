@@ -321,6 +321,48 @@ const string sql = @"
         }
         return loans;
     }
+
+    public async Task<List<ActiveLoan>> GetBorrowedLoansAsync(Guid borrowerId)
+    {
+        const string sql = @"
+            SELECT l.LoanID,
+                   CONCAT_WS(' ', lender.FirstName, lender.LastName) AS LenderName,
+                   items.ItemTitles,
+                   l.DateOfLoan,
+                   l.DateOfExpectedReturn,
+                   l.Status
+            FROM dbo.Loan l
+            JOIN dbo.Account lender ON lender.AccountID = l.LenderID
+            JOIN dbo.LoanStatus s ON s.Name = l.Status
+            CROSS APPLY (
+                SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
+                FROM dbo.Loan_LentItem lli
+                JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
+                WHERE lli.LoanID = l.LoanID) items
+            WHERE l.BorrowerAccountID = @BorrowerID
+              AND s.ReservesItems = 1
+            ORDER BY l.DateOfExpectedReturn;";
+
+        var loans = new List<ActiveLoan>();
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            loans.Add(new ActiveLoan
+            {
+                LoanID               = reader.GetGuid(0),
+                LenderName           = reader.GetString(1),
+                ItemTitles           = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                DateOfLoan           = reader.GetDateTime(3),
+                DateOfExpectedReturn = reader.GetDateTime(4),
+                Status               = reader.GetString(5)
+            });
+        }
+        return loans;
+    }
     
     public async Task<bool> ActivateAsync(Guid loanId, Guid borrowerId)
     {

@@ -11,6 +11,8 @@ public interface ILoanRepository
     // or doesn't belong to the lender.
     Task<Guid?> CreateAsync(Guid lenderId, NewLoan loan);
     Task<List<ActiveLoan>> GetActiveLoansAsync(Guid lenderId);
+    // Pending and active loans where this account is the borrower, soonest due first.
+    Task<List<ActiveLoan>> GetBorrowedLoansAsync(Guid borrowerId);
     
     Task<bool> ActivateAsync(Guid loanId, Guid lenderId);
     Task<bool> CancelAsync(Guid loanId, Guid lenderId);
