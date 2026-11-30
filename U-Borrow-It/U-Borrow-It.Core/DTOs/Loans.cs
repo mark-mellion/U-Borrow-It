@@ -29,6 +29,7 @@ public class ActiveLoan
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public string Status { get; set; } = "";
+    public bool IsBorrower { get; set; }
 }
 
 public static class LoanStatuses

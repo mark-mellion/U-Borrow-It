@@ -288,7 +288,8 @@ const string sql = @"
                    items.ItemTitles,
                    l.DateOfLoan,
                    l.DateOfExpectedReturn,
-                   l.Status
+                   l.Status,
+                   l.BorrowerAccountID
             FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
             JOIN dbo.LoanStatus s ON s.Name = l.Status
@@ -297,7 +298,7 @@ const string sql = @"
                 FROM dbo.Loan_LentItem lli
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
-            WHERE l.LenderID = @LenderID
+            WHERE (l.LenderID = @LenderID OR l.BorrowerAccountID = @LenderID)
               AND s.ReservesItems = 1
             ORDER BY l.DateOfExpectedReturn;";
 
@@ -316,14 +317,35 @@ const string sql = @"
                 ItemTitles           = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 DateOfLoan           = reader.GetDateTime(3),
                 DateOfExpectedReturn = reader.GetDateTime(4),
-                Status               = reader.GetString(5)
+                Status               = reader.GetString(5),
+                IsBorrower = reader.GetGuid(6) == lenderId
             });
         }
         return loans;
     }
 
-    public Task<bool> ActivateAsync(Guid loanId, Guid lenderId) =>
-        ChangeStatusAsync(loanId, lenderId, LoanStatuses.Pending, LoanStatuses.Active);
+    
+    public async Task<bool> ActivateAsync(Guid loanId, Guid borrowerId)
+    {
+        const string sql = @"
+            UPDATE dbo.Loan
+            SET Status = @Active
+            WHERE LoanID = @LoanID
+            AND BorrowerAccountID = @BorrowerID
+            AND Status = @Pending;";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        cmd.Parameters.AddWithValue("@Active", LoanStatuses.Active);
+        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+
+        int rowsAffected = await cmd.ExecuteNonQueryAsync();
+        return rowsAffected > 0;
+    }
 
     public Task<bool> CancelAsync(Guid loanId, Guid lenderId) =>
         ChangeStatusAsync(loanId, lenderId, LoanStatuses.Pending, LoanStatuses.Canceled);
@@ -435,7 +457,7 @@ const string sql = @"
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
             WHERE l.LoanID = @LoanID
-              AND l.LenderID = @LenderID;";
+              AND (l.LenderID = @LenderID OR l.BorrowerAccountID = @LenderID);";
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();

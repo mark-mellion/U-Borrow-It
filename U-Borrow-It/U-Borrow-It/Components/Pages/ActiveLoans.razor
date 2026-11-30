@@ -54,7 +54,9 @@ else
                     <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
                         @loan.ItemTitles
                     </button>
-                    lent to @loan.BorrowerName, due @loan.DateOfExpectedReturn.ToShortDateString()
+                    @(loan.IsBorrower
+                        ? (loan.Status == LoanStatuses.Pending ? "awaiting your approval" : "borrowed by you")
+                        : $"lent to {loan.BorrowerName}"), due @loan.DateOfExpectedReturn.ToShortDateString()
                 </li>
             }
         </ul>
@@ -196,7 +198,11 @@ else
 
         var result = await DialogService.OpenAsync<LoanDetailsDialog>(
             details.ItemTitles,
-            new Dictionary<string, object> { { "Loan", details } },
+            new Dictionary<string, object>
+            {
+                { "Loan", details },
+                { "IsBorrower", loan.IsBorrower }
+            },
             new DialogOptions
             {
                 ShowClose = true,
