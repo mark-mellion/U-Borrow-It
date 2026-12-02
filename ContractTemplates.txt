@@ -1,0 +1,172 @@
+
+
+This Standard Item Loan Agreement (the "Agreement") is made on {Today} between {LenderName} (the "Lender") and {BorrowerName} (the "Borrower"). The Lender agrees to lend, and the Borrower agrees to borrow, the items described below on the following terms.
+
+1. ITEMS
+The Lender is lending the following item(s) to the Borrower (the "Items"): {Items}.
+The Lender confirms that the Lender owns the Items or has the right to lend them.
+
+2. LOAN PERIOD
+The loan begins on {DateOfLoan}. The Borrower will return the Items no later than {ExpectedReturn} (the "Return Date"), unless the Lender agrees in writing to a later date.
+
+3. FEES
+{RentalPrice}
+Any fee stated above is due on {DateOfLoan}, unless the parties agree otherwise in writing.
+
+4. COLLATERAL
+Collateral provided by the Borrower: {Collateral}.
+If collateral is listed, the Lender will keep it safe and will return it in the same condition when the Items are returned as agreed. If the Items are not returned, or are lost or damaged, the Lender may hold the collateral until the Borrower has paid or settled what is owed under this Agreement. If "None" is listed, no collateral is required.
+
+5. CONDITION AND CARE
+The Borrower has had the chance to inspect the Items and accepts them in their current condition. The Borrower will use reasonable care, keep the Items in a safe place, and follow any instructions from the Lender or the manufacturer.
+
+6. PERMITTED USE
+The Borrower will use the Items only for their normal, intended purpose and only for the Borrower''s own personal use. The Borrower will not lend, rent, sell or give the Items to anyone else without the Lender''s permission.
+
+7. RETURN
+The Borrower will return the Items to the Lender on or before the Return Date, in the same condition as received, except for normal wear and tear.
+Return requirements set by the Lender: {ReturnConditions}
+
+8. LATE RETURN
+Late return penalty: {LatePenalty}
+If no penalty has been specified above, no late fee applies, but the Borrower must still return the Items as soon as possible. The Borrower will tell the Lender promptly if the Items cannot be returned on time.
+
+9. LOSS OR DAMAGE
+The Borrower will tell the Lender promptly if any Item is lost, stolen or damaged while in the Borrower''s care.
+Loss or damage penalty: {LossPenalty}
+If no penalty has been specified above, the Borrower will pay the reasonable cost of repair or, if an Item cannot be repaired or is not returned, its fair replacement value.
+
+10. RISK AND LIABILITY
+The Borrower is responsible for the Items from the time they are received until they are returned to the Lender. The Items are lent "as is." The Lender is not responsible for injury or damage caused by the Borrower''s use of the Items, except where caused by a defect that the Lender knew about and did not tell the Borrower.
+
+11. EARLY TERMINATION
+The Borrower may return the Items at any time before the Return Date. The Lender may ask for the Items back early for a good reason, and the Borrower will return them within a reasonable time after being asked.
+
+12. DISPUTE RESOLUTION
+If a disagreement arises, the parties will first try in good faith to resolve it by talking directly with each other. If they cannot reach agreement, either party may use any other lawful option available, such as mediation or small claims court.
+
+13. ENTIRE AGREEMENT AND CHANGES
+This Agreement is the complete agreement between the parties about this loan. Any change must be made in writing and accepted by both parties, which may be done electronically.
+
+14. ELECTRONIC SIGNATURES
+Both parties consent to sign this Agreement electronically by typing their full names. Each party agrees that an electronic signature has the same effect as a handwritten signature.
+
+By typing their full names below, the Lender and the Borrower confirm that they have read, understand and agree to the terms of this Agreement.');
+
+
+
+
+
+
+This Item Rental Agreement (the "Agreement") is made on {Today} between {LenderName} (the "Lender") and {BorrowerName} (the "Borrower"). The Lender agrees to rent, and the Borrower agrees to rent from the Lender, the items described below on the following terms.
+
+1. ITEMS
+The Lender is renting the following item(s) to the Borrower (the "Items"): {Items}.
+The Lender confirms that the Lender owns the Items or has the right to rent them out.
+
+2. RENTAL PERIOD
+The rental period begins on {DateOfLoan} and ends on {ExpectedReturn} (the "Return Date"). The rental period may be extended only if both parties agree in writing.
+
+3. RENTAL FEE AND PAYMENT
+{RentalPrice}
+Unless the parties write otherwise in this Agreement, any rental fee is due in full on {DateOfLoan}, at or before the time the Borrower receives the Items. The Lender may hold the Items until the fee has been paid. Payment may be made in cash or by any other method both parties accept.
+The rental fee covers only the rental period stated above. It does not include any late return, loss or damage charges, which are handled in the sections below. If no rental fee is charged, no payment is due under this section.
+
+4. COLLATERAL
+Collateral provided by the Borrower: {Collateral}.
+If collateral is listed, the Lender will keep it safe and will return it in the same condition once the Items have been returned and checked, and any amounts owed under this Agreement have been paid. If the Borrower does not pay those amounts, the Lender may keep the collateral, or the part of it reasonably needed, to cover what is owed. If "None" is listed, no collateral is required.
+
+5. CONDITION AND CARE
+The Borrower has had the chance to inspect the Items before the rental begins and accepts them in their current condition, unless any existing damage is noted in writing at the time of handover. The Borrower will use reasonable care, keep the Items in a safe place, and follow any instructions from the Lender or the manufacturer.
+
+6. PERMITTED USE
+The Borrower will use the Items only for their normal, intended purpose and in a lawful way. The Borrower will not sublet, lend, sell or give the Items to anyone else, or alter or repair them, without the Lender''s written permission.
+
+7. RETURN
+The Borrower will return the Items to the Lender on or before the Return Date, in the same condition as received, except for normal wear and tear. The Lender will check the Items when they are returned.
+Return requirements set by the Lender: {ReturnConditions}
+
+8. LATE RETURN
+Late return penalty: {LatePenalty}
+If no penalty has been specified above, no late fee applies, but the Borrower must still return the Items as soon as possible. The Borrower will tell the Lender promptly if the Items cannot be returned on time. Keeping the Items past the Return Date does not extend the rental period unless the Lender agrees in writing.
+
+9. LOSS OR DAMAGE
+The Borrower will tell the Lender promptly if any Item is lost, stolen or damaged during the rental period.
+Loss or damage penalty: {LossPenalty}
+If no penalty has been specified above, the Borrower will pay the reasonable cost of repair or, if an Item cannot be repaired or is not returned, its fair replacement value. These charges are in addition to the rental fee.
+
+10. RISK AND LIABILITY
+The Borrower is responsible for the Items from the time they are received until they are returned to the Lender. The Items are rented "as is." The Lender is not responsible for injury or damage caused by the Borrower''s use of the Items, except where caused by a defect that the Lender knew about and did not tell the Borrower.
+
+11. EARLY TERMINATION
+The Borrower may return the Items before the Return Date, but the rental fee is not refundable unless the Lender agrees otherwise. If the Lender asks for the Items back early without any fault by the Borrower, the Lender will refund a fair share of the rental fee for the unused days. If the Borrower seriously breaks this Agreement, the Lender may end the rental and ask for the Items back right away.
+
+12. DISPUTE RESOLUTION
+If a disagreement arises, the parties will first try in good faith to resolve it by talking directly with each other. If they cannot reach agreement, either party may use any other lawful option available, such as mediation or small claims court.
+
+13. ENTIRE AGREEMENT AND CHANGES
+This Agreement is the complete agreement between the parties about this rental. Any change must be made in writing and accepted by both parties, which may be done electronically.
+
+14. ELECTRONIC SIGNATURES
+Both parties consent to sign this Agreement electronically by typing their full names. Each party agrees that an electronic signature has the same effect as a handwritten signature.
+
+By typing their full names below, the Lender and the Borrower confirm that they have read, understand and agree to the terms of this Agreement.');
+
+
+
+
+
+
+
+This High-Value Item Loan Agreement (the "Agreement") is made on {Today} between {LenderName} (the "Lender") and {BorrowerName} (the "Borrower"). The Lender agrees to lend, and the Borrower agrees to borrow, the items described below on the following terms. Because the items are of high value, the Borrower accepts stricter duties of care and responsibility than in an ordinary loan.
+
+1. ITEMS
+The Lender is lending the following item(s) to the Borrower, together with any keys, chargers, cases, manuals and accessories handed over with them (the "Items"): {Items}.
+The Lender confirms that the Lender owns the Items or has the right to lend them, and has told the Borrower about any known defects.
+
+2. LOAN PERIOD
+The loan begins on {DateOfLoan} and ends on {ExpectedReturn} (the "Return Date"). The loan may be extended only if both parties agree in writing.
+
+3. FEES
+{RentalPrice}
+Unless the parties write otherwise in this Agreement, any fee stated above is due in full on {DateOfLoan}, before the Items are handed over.
+
+4. COLLATERAL
+Collateral provided by the Borrower: {Collateral}.
+The Lender will store any collateral safely, will not use it, and will return it in the same condition within two days after the Items are returned in acceptable condition and all amounts owed under this Agreement are paid. If the Items are not returned, or are lost or damaged, and the Borrower does not pay what is owed within seven days after the Lender asks in writing, the Lender may keep the collateral, or the part of it reasonably needed, to cover what is owed. If "None" is listed, no collateral is required, and the Borrower remains fully responsible under this Agreement.
+
+5. CONDITION AND CARE
+Before the loan begins, both parties will inspect the Items together and may record their condition with notes or dated photos. The Borrower accepts the Items in the recorded condition. The Borrower will use a high degree of care, store the Items securely, protect them from theft, weather and misuse, and follow all instructions from the Lender and the manufacturer.
+
+6. PERMITTED USE
+The Borrower will personally use the Items only for their normal, intended purpose and in a lawful way, and only if the Borrower has the skill, training or license needed to use them safely. The Borrower will not lend, rent, sell, pledge or give the Items to anyone else, take them outside the local area, or alter or repair them, without the Lender''s written permission. If an Item is a vehicle, the Borrower must hold a valid driver''s license and any required insurance, obey all traffic laws, and never drive under the influence of alcohol or drugs.
+
+7. RETURN
+The Borrower will return the Items, with all accessories, to the Lender on or before the Return Date, in the same condition as recorded at the start, except for normal wear and tear. The parties will inspect the Items together when they are returned.
+Return requirements set by the Lender: {ReturnConditions}
+
+8. LATE RETURN
+Late return penalty: {LatePenalty}
+If no penalty has been specified above, no late fee applies, but the Borrower must still return the Items as soon as possible. The Borrower will tell the Lender before the Return Date if the Items cannot be returned on time. If the Items are more than seven days late without the Lender''s agreement, the Lender may treat them as lost under Section 9.
+
+9. LOSS OR DAMAGE
+The Borrower will tell the Lender within 24 hours if any Item is lost, stolen or damaged, and will report any theft to the police.
+Loss or damage penalty: {LossPenalty}
+If no penalty has been specified above, the Borrower will pay the full cost of repair by a repairer the Lender reasonably approves or, if an Item cannot be repaired or is not returned, its current replacement value.
+
+10. RISK AND LIABILITY
+The Borrower bears all risk of loss, theft or damage to the Items from the time they are received until they are returned to the Lender, whether or not the Borrower is at fault, except for loss or damage caused by the Lender or by a defect the Lender knew about and did not disclose. The Borrower is responsible for any fines, tolls, tickets or claims arising from the use of the Items during the loan, and for any injury or damage the Borrower causes to other people or property. The Items are lent "as is," and the Lender is not responsible for injury or damage arising from the Borrower''s use of the Items, except as stated above.
+
+11. EARLY TERMINATION
+The Borrower may return the Items at any time before the Return Date. The Lender may end the loan and ask for the Items back early if the Borrower breaks this Agreement or the Items are at risk, and the Borrower will return them within 24 hours after being asked. If the Lender ends the loan early without any fault by the Borrower, the Lender will refund a fair share of any fee paid.
+
+12. DISPUTE RESOLUTION
+If a disagreement arises, the parties will first try in good faith to resolve it by talking directly with each other. If they cannot reach agreement within 14 days, either party may use any other lawful option available, such as mediation or small claims court.
+
+13. ENTIRE AGREEMENT AND CHANGES
+This Agreement, together with any condition notes or photos made under Section 5, is the complete agreement between the parties about this loan. Any change must be made in writing and accepted by both parties, which may be done electronically.
+
+14. ELECTRONIC SIGNATURES
+Both parties consent to sign this Agreement electronically by typing their full names. Each party agrees that an electronic signature has the same effect as a handwritten signature.
+
+By typing their full names below, the Lender and the Borrower confirm that they have read, understand and agree to the terms of this Agreement.');

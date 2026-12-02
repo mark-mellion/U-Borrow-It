@@ -30,6 +30,7 @@ builder.Services.AddRadzenComponents();
 builder.Services.AddScoped<ILentItemRepository>(_ => new LentItemRepository(connectionString));
 builder.Services.AddScoped<IAccountRepository>(_ => new AccountRepository(connectionString));
 builder.Services.AddScoped<ILoanRepository>(_ => new LoanRepository(connectionString));
+builder.Services.AddScoped<IContractRepository>(_ => new ContractRepository(connectionString));
 builder.Services.AddCascadingAuthenticationState();
 
 var app = builder.Build();

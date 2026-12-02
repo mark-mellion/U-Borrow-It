@@ -4,6 +4,11 @@
 <RadzenStack Gap="1rem">
     <div>
         <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+        @if (stage != null)
+        {
+            <RadzenBadge Text="@stage.Value.Text" BadgeStyle="@stage.Value.Style"
+                         Variant="Variant.Outlined" IsPill="true" />
+        }
     </div>
 
     <div>
@@ -76,38 +81,69 @@
     }
 
  
-@if (ShowActions)
-{
-    @if (Loan.Status == LoanStatuses.Pending)
-    {
-        @if (IsBorrower)
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween"
+             AlignItems="AlignItems.Center">
+        @if (Loan.Status != LoanStatuses.Requested && Loan.Status != LoanStatuses.Declined)
         {
-            <RadzenButton Text="Accept and activate"
-                          Icon="check"
-                          ButtonStyle="ButtonStyle.Primary"
-                          Click="@(() => DialogService.Close(LoanDetailsResult.Activate))" />
+            <RadzenButton Text="Contract" Icon="description" ButtonStyle="ButtonStyle.Secondary"
+                        Variant="Variant.Outlined"
+                        Click="@(() => DialogService.Close(LoanDetailsResult.Contract))" />
         }
         else
         {
-            <RadzenButton Text="Cancel loan"
-                          Icon="cancel"
-                          ButtonStyle="ButtonStyle.Danger"
-                          Variant="Variant.Outlined"
-                          Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
+            <span></span> // keeps action buttons on the right when Contract is hidden.
         }
-    }
-    else if (Loan.Status == LoanStatuses.Active && !IsBorrower)
-    {
-        <RadzenStack Orientation="Orientation.Horizontal"
-                     JustifyContent="JustifyContent.End">
-            <RadzenButton Text="Close loan"
-                          Icon="assignment_turned_in"
-                          ButtonStyle="ButtonStyle.Primary"
-                          Click="@(() => DialogService.Close(LoanDetailsResult.Close))" />
-        </RadzenStack>
-    }
-}
 
+        @if (ShowActions && !IsBorrower)
+        {
+            @if (Loan.Status == LoanStatuses.Requested)
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                    <RadzenButton Text="Decline"
+                                Icon="close"
+                                ButtonStyle="ButtonStyle.Danger"
+                                Variant="Variant.Outlined"
+                                Click="@(() => DialogService.Close(LoanDetailsResult.Decline))" />
+                    <RadzenButton Text="Review request"
+                                Icon="rate_review"
+                                ButtonStyle="ButtonStyle.Primary"
+                                Click="@(() => DialogService.Close(LoanDetailsResult.Review))" />
+                </RadzenStack>
+            }
+            else if (Loan.Status == LoanStatuses.Pending || Loan.Status == LoanStatuses.Ready)
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                    <RadzenButton Text="Cancel loan"
+                                Icon="cancel"
+                                ButtonStyle="ButtonStyle.Danger"
+                                Variant="Variant.Outlined"
+                                Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
+                    @if (Loan.Status == LoanStatuses.Ready)
+                    {
+                        <RadzenButton Text="Activate loan"
+                                    Icon="check"
+                                    ButtonStyle="ButtonStyle.Primary"
+                                    Click="@(() => DialogService.Close(LoanDetailsResult.Activate))" />
+                    }
+                </RadzenStack>
+            }
+            else if (Loan.Status == LoanStatuses.Active)
+            {
+                <RadzenButton Text="Close loan"
+                            Icon="assignment_turned_in"
+                            ButtonStyle="ButtonStyle.Primary"
+                            Click="@(() => DialogService.Close(LoanDetailsResult.Close))" />
+            }
+        }
+        else if (ShowActions && IsBorrower && Loan.Status == LoanStatuses.Requested)
+        {
+            <RadzenButton Text="Withdraw request"
+                        Icon="undo"
+                        ButtonStyle="ButtonStyle.Danger"
+                        Variant="Variant.Outlined"
+                        Click="@(() => DialogService.Close(LoanDetailsResult.Withdraw))" />
+        }
+    </RadzenStack>
 </RadzenStack>
 
 @code {
@@ -115,10 +151,12 @@
     public LoanDetails Loan { get; set; } = default!;
 
     private string label = "";
+    private (string Text, BadgeStyle Style)? stage;
 
     protected override void OnParametersSet()
     {
         label = LoanStatusDisplay.Label(Loan.Status, Loan.DateOfExpectedReturn);
+        stage = LoanStatusDisplay.ContractStage(Loan.Status, Loan.LenderSigned, IsBorrower);    
     }
 
     private static string OrNone(string? text) =>

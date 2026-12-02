@@ -1,0 +1,465 @@
+@page "/contract/{LoanId:guid}"
+@attribute [Authorize]
+@using System.Globalization
+@using System.Security.Claims
+@using U_Borrow_It.Core.DTOs
+@using U_Borrow_It.Core.Interfaces
+@inject IAccountRepository AccountRepo
+@inject IContractRepository ContractRepo
+@inject DialogService DialogService
+@inject ILoanRepository LoanRepo
+
+<PageTitle>Loan Contract</PageTitle>
+
+<h3>Loan Contract</h3>
+
+@if (loading)
+{
+    <p>Loading…</p>
+}
+else if (contract == null)
+{
+    <p>@(errorMessage != "" ? errorMessage : "That loan couldn't be found.")</p>
+}
+else
+{
+    <p>
+        @contract.ItemTitles, lent by <strong>@contract.LenderName</strong>
+        to <strong>@contract.BorrowerName</strong>
+    </p>
+
+    @if (successMessage != "")
+    {
+        <p style="color: green;">@successMessage</p>
+    }
+
+    @if (contract.ContractID != null)
+    {
+        <div style="@documentStyle">@contract.Verbiage</div>
+
+        <div class="mt-3" style="max-width: 800px;">
+            <RadzenText TextStyle="TextStyle.Subtitle2">Signatures</RadzenText>
+            <p>
+                Lender: <span style="@signatureStyle">@contract.LenderSignature</span>,
+                signed @SignedTime(contract.LenderSignedDate)
+            </p>
+            <p>
+                Borrower:
+                @if (contract.BorrowerSignature != null)
+                {
+                    <span style="@signatureStyle">@contract.BorrowerSignature</span>
+                    <span>, signed @SignedTime(contract.BorrowerSignedDate)</span>
+                }
+                else
+                {
+                    <span>Awaiting signature</span>
+                }
+            </p>
+        </div>
+
+        @if (!isLender && contract.BorrowerSignature == null && contract.LoanStatus == LoanStatuses.Pending)
+        {
+            @* The borrower signs the contract the lender already signed *@
+            <RadzenStack Gap="1rem" Style="max-width: 800px;" class="mt-2">
+                <RadzenFormField Text="@($"Type your full name to sign ({contract.BorrowerName})")" Style="width: 100%;">
+                    <RadzenTextBox @bind-Value="signature" MaxLength="100" />
+                </RadzenFormField>
+
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                    <RadzenCheckBox @bind-Value="agreed" Name="agreeToContract" />
+                    <RadzenLabel Text="I agree to the terms of this contract and to signing it electronically."
+                                 Component="agreeToContract" />
+                </RadzenStack>
+
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+                    <RadzenButton Text="Sign and accept" Icon="draw" ButtonStyle="ButtonStyle.Primary"
+                                  Click="SignAndAccept" Disabled="@saving" />
+                </RadzenStack>
+            </RadzenStack>
+        }
+        
+        @if (contract.LoanStatus == LoanStatuses.Ready)
+        {
+            @if (isLender)
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center"
+                             JustifyContent="JustifyContent.SpaceBetween" Style="max-width: 800px;" class="mt-2">
+                    <RadzenText>Both parties have signed. Activate the loan once the items are handed over.</RadzenText>
+                    <RadzenButton Text="Activate loan" Icon="check" ButtonStyle="ButtonStyle.Primary"
+                                  Click="ActivateLoan" Disabled="@saving" />
+                </RadzenStack>
+            }
+            else
+            {
+                <p class="mt-2">Waiting for @contract.LenderName to activate the loan once the items are handed over.</p>
+            }
+        }
+        else if (isLender && contract.LoanStatus == LoanStatuses.Pending)
+        {
+            <p class="mt-2">Waiting for @contract.BorrowerName to sign.</p>
+        }
+
+        @if (errorMessage != "")
+        {
+            <p style="color: red;">@errorMessage</p>
+        }
+    }
+    else if (isLender && contract.LoanStatus == LoanStatuses.Pending)
+    {
+        @if (templates.Count == 0)
+        {
+            <p>No contract templates are available.</p>
+        }
+        else
+        {
+            <RadzenStack Gap="1rem" Style="max-width: 800px;">
+                <RadzenFormField Text="Template" Style="width: 100%;">
+                    <RadzenDropDown @bind-Value="selectedTemplateId" TValue="Guid" Data="templates"
+                                    TextProperty="Name" ValueProperty="ContractTemplateID"
+                                    Change="TemplateChanged" />
+                </RadzenFormField>
+
+                <RadzenFormField Text="Contract text (you can edit this)" Style="width: 100%;">
+                    <RadzenTextArea @bind-Value="verbiage" Rows="24" MaxLength="20000"
+                                    Style="width: 100%; resize: vertical; font-family: Georgia, serif;" />
+                </RadzenFormField>
+
+                <RadzenFormField Text="@($"Type your full name to sign ({contract.LenderName})")" Style="width: 100%;">
+                    <RadzenTextBox @bind-Value="signature" MaxLength="100" />
+                </RadzenFormField>
+
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                    <RadzenCheckBox @bind-Value="agreed" Name="agreeToContract" />
+                    <RadzenLabel Text="I agree to the terms of this contract and to signing it electronically."
+                                 Component="agreeToContract" />
+                </RadzenStack>
+
+                @if (errorMessage != "")
+                {
+                    <RadzenText Style="color: var(--rz-danger);">@errorMessage</RadzenText>
+                }
+
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+                    <RadzenButton Text="Sign and send" Icon="send" ButtonStyle="ButtonStyle.Primary"
+                                  Click="SignAndSend" Disabled="@saving" />
+                </RadzenStack>
+            </RadzenStack>
+        }
+    }
+    else if (isLender)
+    {
+        <p>This loan doesn't have a contract.</p>
+    }
+    else
+    {
+        <p>@contract.LenderName hasn't sent a contract for this loan yet.</p>
+    }
+
+    <p class="mt-3">
+        <a href="@(isLender ? "my-lending" : "my-borrowing")">
+            Back to @(isLender ? "My Lending" : "My Borrowing")
+        </a>
+    </p>
+}
+
+@code {
+    [Parameter]
+    public Guid LoanId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
+
+    private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
+        private static readonly TimeZoneInfo Eastern = FindEasternTimeZone();
+
+    private static TimeZoneInfo FindEasternTimeZone()
+    {
+        foreach (var id in new[] { "America/New_York", "Eastern Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+            {
+                return zone;
+            }
+        }
+        return TimeZoneInfo.Utc;
+    }
+
+    private const string documentStyle =
+        "white-space: pre-wrap; font-family: Georgia, serif; line-height: 1.6; max-width: 800px; " +
+        "padding: 2rem; border: 1px solid var(--rz-base-300); border-radius: 4px;";
+    private const string signatureStyle = "font-family: Georgia, serif; font-style: italic; font-size: 1.15rem;";
+
+    private Guid accountId;
+    private bool loading = true;
+    private bool saving = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    private LoanContract? contract;
+    private bool isLender => contract != null && contract.LenderID == accountId;
+
+    private List<ContractTemplate> templates = new();
+    private Guid selectedTemplateId;
+    private Guid filledTemplateId;   // The template the text was last filled from
+    private string filledText = ""; 
+    private string verbiage = "";
+    private string signature = "";
+    private bool agreed = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateTask;
+            var userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var foundId = userId == null ? null : await AccountRepo.GetAccountIdForUserAsync(userId);
+
+            if (foundId == null)
+            {
+                errorMessage = "Your login isn't linked to an account yet.";
+            }
+            else
+            {
+                accountId = foundId.Value;
+                await LoadContract();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not load the contract: " + ex.Message;
+        }
+
+        loading = false;
+    }
+
+// Loads the loan and contract. If the lender still needs to write one,
+// also loads the templates and fills in the first
+    private async Task LoadContract()
+    {
+        contract = await ContractRepo.GetForLoanAsync(LoanId, accountId);
+
+        if (contract != null && contract.ContractID == null
+            && isLender && contract.LoanStatus == LoanStatuses.Pending)
+        {
+            templates = await ContractRepo.GetTemplatesAsync();
+            if (templates.Count > 0)
+            {
+                selectedTemplateId = templates[0].ContractTemplateID;
+                ApplyTemplate(selectedTemplateId);
+            }
+        }
+    }
+
+    private void ApplyTemplate(Guid templateId)
+    {
+        var template = templates.First(t => t.ContractTemplateID == templateId);
+        verbiage = FillTemplate(template.Body);
+        filledText = verbiage;
+        filledTemplateId = templateId;
+    }
+
+// Switching templates replaces the text, so ask first if the lender has edited it
+    private async Task TemplateChanged(object _)
+    {
+        if (selectedTemplateId == filledTemplateId)
+        {
+            return;
+        }
+
+        if (verbiage != filledText)
+        {
+            var replace = await DialogService.Confirm(
+                "Switching templates will replace your edits to the contract text. Continue?",
+                "Replace contract text?",
+                new ConfirmOptions { OkButtonText = "Replace", CancelButtonText = "Keep my edits" });
+
+            if (replace != true)
+            {
+                selectedTemplateId = filledTemplateId;
+                return;
+            }
+        }
+
+        ApplyTemplate(selectedTemplateId);
+    }
+
+// Replaces each {Placeholder} in the template with the loan's details.
+// Blank details get wording that still reads as a full sentence
+    private string FillTemplate(string body)
+    {
+        var c = contract!;
+        var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Eastern);
+
+        return body
+            .Replace("{Today}", today.ToString("MMMM d, yyyy", Us))
+            .Replace("{LenderName}", c.LenderName)
+            .Replace("{BorrowerName}", c.BorrowerName)
+            .Replace("{Items}", OrDefault(c.ItemTitles, "None"))
+            .Replace("{Collateral}", OrDefault(c.CollateralItemTitles, "None"))
+            .Replace("{DateOfLoan}", c.DateOfLoan.ToString("MMMM d, yyyy", Us))
+            .Replace("{ExpectedReturn}", c.DateOfExpectedReturn.ToString("MMMM d, yyyy", Us))
+            .Replace("{RentalPrice}", c.RentalPrice > 0
+                ? $"The Borrower agrees to pay a rental fee of {c.RentalPrice.Value.ToString("C", Us)}."
+                : "No rental fee is charged.")
+            .Replace("{ReturnConditions}", OrDefault(c.ReturnConditionRequirements, "No specific requirements."))
+            .Replace("{LatePenalty}", OrDefault(c.LateReturnPenalty, "No penalty has been specified."))
+            .Replace("{LossPenalty}", OrDefault(c.LossPenalty, "No penalty has been specified."));
+    }
+
+    private async Task SignAndSend()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        if (string.IsNullOrWhiteSpace(verbiage))
+        {
+            errorMessage = "The contract text can't be empty.";
+            return;
+        }
+
+        if (!SignatureMatches(signature, contract!.LenderName))
+        {
+            errorMessage = $"Your signature must match the name on your account: {contract.LenderName}.";
+            return;
+        }
+
+        if (!agreed)
+        {
+            errorMessage = "Please confirm that you agree to the contract.";
+            return;
+        }
+
+        saving = true;
+
+        try
+        {
+            bool sent = await ContractRepo.CreateAndSignAsLenderAsync(
+                LoanId, accountId, selectedTemplateId, verbiage, signature);
+
+            if (sent)
+            {
+                successMessage = $"Contract signed and sent to {contract.BorrowerName}.";
+            }
+            else
+            {
+                errorMessage = "This loan already has a contract or is no longer pending.";
+            }
+
+            await LoadContract();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not save the contract: " + ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // The borrower signs the lender-signed contract, which also makes the loan Active.
+    private async Task SignAndAccept()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        if (!SignatureMatches(signature, contract!.BorrowerName))
+        {
+            errorMessage = $"Your signature must match the name on your account: {contract.BorrowerName}.";
+            return;
+        }
+
+        if (!agreed)
+        {
+            errorMessage = "Please confirm that you agree to the contract.";
+            return;
+        }
+
+        saving = true;
+        var lenderName = contract.LenderName;
+
+        try
+        {
+            bool signed = await ContractRepo.SignAsBorrowerAsync(LoanId, accountId, signature);
+
+            if (signed)
+            {
+                successMessage = $"Contract signed. {lenderName} will activate the loan once the items are handed over.";
+            }
+            else
+            {
+                errorMessage = "This contract has already been signed, or the loan is no longer pending.";
+            }
+
+            signature = "";
+            agreed = false;
+            await LoadContract();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not sign the contract: " + ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+// A typed signature counts if it matches the account name,
+// ignoring capitalization and extra spaces
+    private static bool SignatureMatches(string typed, string fullName) =>
+        string.Equals(NormalizeName(typed), NormalizeName(fullName), StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizeName(string name) =>
+        string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private static string OrDefault(string? text, string fallback) =>
+        string.IsNullOrWhiteSpace(text) ? fallback : text;
+
+// Signature times are stored in UTC and shown in Eastern time
+    private static string SignedTime(DateTime? utc) =>
+        utc == null ? "" :
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Eastern)
+            .ToString("MMMM d, yyyy 'at' h:mm tt", Us) + " ET";
+
+// The lender confirms the handover, which makes the loan Active
+    private async Task ActivateLoan()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        var confirmed = await DialogService.Confirm(
+            "Have the items been handed over to the borrower?",
+            "Activate loan?",
+            new ConfirmOptions { OkButtonText = "Yes, activate", CancelButtonText = "Not yet" });
+
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        saving = true;
+
+        try
+        {
+            if (await LoanRepo.ActivateAsync(LoanId, accountId))
+            {
+                successMessage = "Loan activated.";
+            }
+            else
+            {
+                errorMessage = "This loan can't be activated. It may already be active, or the contract isn't fully signed.";
+            }
+
+            await LoadContract();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not activate the loan: " + ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

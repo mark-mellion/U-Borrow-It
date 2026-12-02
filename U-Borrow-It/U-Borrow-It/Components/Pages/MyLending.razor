@@ -1,4 +1,4 @@
-@page "/active-loans"
+@page "/my-lending"
 @attribute [Authorize]
 @using System.Security.Claims
 @using U_Borrow_It.Core.Interfaces
@@ -10,9 +10,9 @@
 @inject NavigationManager Navigation
 
 
-<PageTitle>Active Loans</PageTitle>
+<PageTitle>My Lending</PageTitle>
 
-<h3>Active Loans</h3>
+<h3>My Lending</h3>
 
 @if (loading)
 {
@@ -41,7 +41,7 @@ else
 
     @if (loans.Count == 0)
     {
-        <p>You don't have any active loans.</p>
+        <p>You aren't lending anything right now.</p>
     }
     else
     {
@@ -49,14 +49,19 @@ else
             @foreach (var loan in loans)
             {
                 var label = LoanStatusDisplay.Label(loan.Status, loan.DateOfExpectedReturn);
+                var stage = LoanStatusDisplay.ContractStage(loan.Status, loan.LenderSigned, isBorrower: false);
                 <li>
                     <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+                    @if (stage != null)
+                    {
+                        <RadzenBadge Text="@stage.Value.Text" BadgeStyle="@stage.Value.Style"
+                                     Variant="Variant.Outlined" IsPill="true" />
+                    }
                     <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
                         @loan.ItemTitles
                     </button>
-                    @(loan.IsBorrower
-                        ? (loan.Status == LoanStatuses.Pending ? "awaiting your approval" : "borrowed by you")
-                        : $"lent to {loan.BorrowerName}"), due @loan.DateOfExpectedReturn.ToShortDateString()
+                    @(loan.Status == LoanStatuses.Requested ? "requested by" : "lent to") @loan.BorrowerName,
+                    due @loan.DateOfExpectedReturn.ToShortDateString()
                 </li>
             }
         </ul>
@@ -116,11 +121,9 @@ else
                 CloseDialogOnEsc = false,
                 Width = "min(700px, calc(100vw - 4rem))"
             });
-
-        if (created is true)
+        if (created is Guid newLoanId)
         {
-            successMessage = "Loan successfully created.";
-            await LoadLoans();
+            Navigation.NavigateTo($"contract/{newLoanId}");
         }
     }
 
@@ -201,7 +204,6 @@ else
             new Dictionary<string, object>
             {
                 { "Loan", details },
-                { "IsBorrower", loan.IsBorrower }
             },
             new DialogOptions
             {
@@ -210,15 +212,70 @@ else
                 Width = "min(700px, calc(100vw - 4rem))"
             });
 
-        if (result is LoanDetailsResult.Activate)
-        {
-            await UpdateLoanStatus(() => LoanRepo.ActivateAsync(loan.LoanID, accountId),
-                null, "Loan activated.");
-        }
-        else if (result is LoanDetailsResult.Cancel)
+        if (result is LoanDetailsResult.Cancel)
         {
             await UpdateLoanStatus(() => LoanRepo.CancelAsync(loan.LoanID, accountId),
                 "Cancel this loan? Its items will become available again.", "Loan canceled.");
+        }
+        else if (result is LoanDetailsResult.Activate)
+        {
+            await UpdateLoanStatus(() => LoanRepo.ActivateAsync(loan.LoanID, accountId),
+                "Have the items been handed over to the borrower?", "Loan activated.");
+        }
+        else if (result is LoanDetailsResult.Decline)
+        {
+            await UpdateLoanStatus(() => LoanRepo.DeclineRequestAsync(loan.LoanID, accountId),
+                $"Decline {details.BorrowerName}'s request?", "Request declined.");
+        }
+        else if (result is LoanDetailsResult.Review)
+        {
+            List<LentItem> collateral;
+            try
+            {
+                collateral = await LoanRepo.GetAvailableCollateralAsync(details.BorrowerAccountID);
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Could not load the borrower's collateral items: " + ex.Message;
+                return;
+            }
+
+            var approved = await DialogService.OpenAsync<ReviewRequestDialog>(
+                "Review request",
+                new Dictionary<string, object>
+                {
+                    { "Loan", details },
+                    { "AvailableCollateral", collateral }
+                },
+                new DialogOptions
+                {
+                    ShowClose = false,
+                    CloseDialogOnOverlayClick = false,
+                    CloseDialogOnEsc = false,
+                    Width = "min(700px, calc(100vw - 4rem))"
+                });
+
+            if (approved is LoanTerms terms)
+            {
+                try
+                {
+                    if (await LoanRepo.ApproveRequestAsync(loan.LoanID, accountId, terms))
+                    {
+                        // Approved: the loan is Pending, so write its contract next.
+                        Navigation.NavigateTo($"contract/{loan.LoanID}");
+                    }
+                    else
+                    {
+                        errorMessage = "This request can't be approved. The item or a collateral item may now be " +
+                                       "on another loan, or the borrower withdrew the request.";;
+                        await LoadLoans();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errorMessage = "Could not approve request: " + ex.Message;
+                }
+            }
         }
         else if (result is LoanDetailsResult.Close)
         {
@@ -238,6 +295,10 @@ else
                 await UpdateLoanStatus(() => LoanRepo.CloseAsync(loan.LoanID, accountId, loanReturn),
                     null, "Loan closed.");
             }
+        }
+        else if (result is LoanDetailsResult.Contract)
+        {
+            Navigation.NavigateTo($"contract/{loan.LoanID}");
         }
     }
 }

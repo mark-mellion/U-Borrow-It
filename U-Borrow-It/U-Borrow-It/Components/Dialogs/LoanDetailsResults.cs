@@ -4,5 +4,9 @@ public enum LoanDetailsResult
 {
     Activate,
     Cancel,
-    Close
+    Close,
+    Contract,
+    Review,
+    Decline,
+    Withdraw
 }
