@@ -63,6 +63,7 @@ public class LoanDetails
     public string? ReturnNotes { get; set; }
     public string CollateralItemTitles { get; set; } = "";
     public bool LenderSigned { get; set; }
+    public Guid BorrowerAccountID { get; set; }
 }
 
 public class LoanReturn
@@ -93,6 +94,7 @@ public class LoanTerms
     public string? ReturnConditionRequirements { get; set; }
     public string? LateReturnPenalty { get; set; }
     public string? LossPenalty { get; set; }
+    public List<Guid> CollateralItemIDs { get; set; } = new();
 }
 
 // Another user's item that can be requested, for the Find Items page

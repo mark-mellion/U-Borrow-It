@@ -21,6 +21,24 @@
             <RadzenNumeric @bind-Value="rentalPrice" TValue="decimal?" Min="0" Format="0.00" />
         </RadzenFormField>
 
+        @if (AvailableCollateral.Count == 0)
+        {
+            <RadzenText Style="color: var(--rz-text-secondary-color);">
+                @Loan.BorrowerName has no items available as collateral.
+            </RadzenText>
+        }
+        else
+        {
+            <RadzenFormField Text="Collateral items (optional)" Style="width: 100%;">
+                <RadzenDropDown @bind-Value="selectedCollateralIds" TValue="IEnumerable<Guid>"
+                                Data="AvailableCollateral" TextProperty="Title" ValueProperty="LentItemID"
+                                Multiple="true" Chips="true"
+                                AllowFiltering="true"
+                                FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
+                                FilterPlaceholder="Search collateral items..." />
+            </RadzenFormField>
+        }
+
         <RadzenFormField Text="Return condition requirements (optional)" Style="width: 100%;">
             <RadzenTextArea @bind-Value="returnConditionRequirements" MaxLength="2000" Rows="3"
                             Style="width: 100%; resize: vertical;" />
@@ -52,6 +70,11 @@
 @code {
     [Parameter]
     public LoanDetails Loan { get; set; } = default!;
+    
+    [Parameter]
+    public List<LentItem> AvailableCollateral { get; set; } = new();
+
+    private IEnumerable<Guid> selectedCollateralIds = new List<Guid>();
 
     private DateTime dateOfLoan;
     private DateTime dateOfExpectedReturn;
@@ -96,7 +119,8 @@
             RentalPrice = rentalPrice,
             ReturnConditionRequirements = returnConditionRequirements,
             LateReturnPenalty = lateReturnPenalty,
-            LossPenalty = lossPenalty
+            LossPenalty = lossPenalty,
+            CollateralItemIDs = selectedCollateralIds.ToList()
         });
     }
 }

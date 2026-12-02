@@ -493,7 +493,8 @@ const string sql = @"
                             ON ci.LentItemID = lci.LentItemID
                         WHERE lci.LoanID = l.LoanID
                     ) AS CollateralItemTitles,
-                    CAST(CASE WHEN c.LenderSignature IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS LenderSigned
+                    CAST(CASE WHEN c.LenderSignature IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS LenderSigned,
+                    l.BorrowerAccountID
                     FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
             LEFT JOIN dbo.[Contract] c ON c.ContractID = l.ContractID
@@ -534,7 +535,8 @@ const string sql = @"
             ReturnedDamaged             = reader.IsDBNull(12) ? null : reader.GetBoolean(12),
             ReturnNotes                 = reader.IsDBNull(13) ? null : reader.GetString(13),
             CollateralItemTitles        = reader.IsDBNull(14) ? "" : reader.GetString(14),
-            LenderSigned                = reader.GetBoolean(15)
+            LenderSigned                = reader.GetBoolean(15),
+            BorrowerAccountID           = reader.GetGuid(16)
         };
     }
 
@@ -703,10 +705,11 @@ const string sql = @"
         return loanId;
     }
 
-    // The lender approves a request with their final terms (Requested -> Pending).
+    // The lender approves a request with their final terms and any collateral,
+    // in one transaction (Requested -> Pending)
     public async Task<bool> ApproveRequestAsync(Guid loanId, Guid lenderId, LoanTerms terms)
     {
-        const string sql = @"
+        const string approveSql = @"
             UPDATE dbo.Loan
             SET Status = @Pending,
                 DateOfLoan = @DateOfLoan,
@@ -735,15 +738,64 @@ const string sql = @"
                   WHERE mine.LoanID = @LoanID
                     AND s.ReservesItems = 1);";
 
+        const string insertCollateralSql = @"
+            INSERT INTO dbo.Loan_CollateralItem (LoanID, LentItemID)
+            SELECT @LoanID, li.LentItemID
+            FROM dbo.LentItem li WITH (UPDLOCK, HOLDLOCK)
+            JOIN dbo.Loan thisLoan ON thisLoan.LoanID = @LoanID
+            WHERE li.LentItemID = @CollateralItemID
+              AND li.AccountID = thisLoan.BorrowerAccountID
+              AND li.Active = 1
+              AND li.AvailableAsCollateral = 1
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_CollateralItem lci
+                  JOIN dbo.Loan l ON l.LoanID = lci.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = l.Status
+                  WHERE lci.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem lli
+                  JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = l.Status
+                  WHERE lli.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1);";
+
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
-        await using var cmd = new SqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@LoanID", loanId);
-        cmd.Parameters.AddWithValue("@LenderID", lenderId);
-        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
-        cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
-        AddTermsParameters(cmd, terms);
-        return await cmd.ExecuteNonQueryAsync() > 0;
+        await using var transaction = conn.BeginTransaction();
+
+        await using (var approveCmd = new SqlCommand(approveSql, conn, transaction))
+        {
+            approveCmd.Parameters.AddWithValue("@LoanID", loanId);
+            approveCmd.Parameters.AddWithValue("@LenderID", lenderId);
+            approveCmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+            approveCmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
+            AddTermsParameters(approveCmd, terms);
+
+            if (await approveCmd.ExecuteNonQueryAsync() == 0)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+        }
+
+        foreach (var collateralItemId in terms.CollateralItemIDs.Distinct())
+        {
+            await using var collateralCmd = new SqlCommand(insertCollateralSql, conn, transaction);
+            collateralCmd.Parameters.AddWithValue("@LoanID", loanId);
+            collateralCmd.Parameters.AddWithValue("@CollateralItemID", collateralItemId);
+
+            if (await collateralCmd.ExecuteNonQueryAsync() == 0)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+        }
+
+        await transaction.CommitAsync();
+        return true;
     }
 
     // The lender declines a request (Requested -> Declined)

@@ -229,9 +229,24 @@ else
         }
         else if (result is LoanDetailsResult.Review)
         {
+            List<LentItem> collateral;
+            try
+            {
+                collateral = await LoanRepo.GetAvailableCollateralAsync(details.BorrowerAccountID);
+            }
+            catch (Exception ex)
+            {
+                errorMessage = "Could not load the borrower's collateral items: " + ex.Message;
+                return;
+            }
+
             var approved = await DialogService.OpenAsync<ReviewRequestDialog>(
                 "Review request",
-                new Dictionary<string, object> { { "Loan", details } },
+                new Dictionary<string, object>
+                {
+                    { "Loan", details },
+                    { "AvailableCollateral", collateral }
+                },
                 new DialogOptions
                 {
                     ShowClose = false,
@@ -251,8 +266,8 @@ else
                     }
                     else
                     {
-                        errorMessage = "This request can't be approved. The item may now be on another loan, " +
-                                       "or the borrower withdrew the request.";
+                        errorMessage = "This request can't be approved. The item or a collateral item may now be " +
+                                       "on another loan, or the borrower withdrew the request.";;
                         await LoadLoans();
                     }
                 }
