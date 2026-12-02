@@ -7,6 +7,7 @@
 @inject IAccountRepository AccountRepo
 @inject IContractRepository ContractRepo
 @inject DialogService DialogService
+@inject ILoanRepository LoanRepo
 
 <PageTitle>Loan Contract</PageTitle>
 
@@ -75,6 +76,27 @@ else
                                   Click="SignAndAccept" Disabled="@saving" />
                 </RadzenStack>
             </RadzenStack>
+        }
+        
+        @if (contract.LoanStatus == LoanStatuses.Pending && contract.BorrowerSignature != null)
+        {
+            @if (isLender)
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center"
+                             JustifyContent="JustifyContent.SpaceBetween" Style="max-width: 800px;" class="mt-2">
+                    <RadzenText>Both parties have signed. Activate the loan once the items are handed over.</RadzenText>
+                    <RadzenButton Text="Activate loan" Icon="check" ButtonStyle="ButtonStyle.Primary"
+                                  Click="ActivateLoan" Disabled="@saving" />
+                </RadzenStack>
+            }
+            else
+            {
+                <p class="mt-2">Waiting for @contract.LenderName to activate the loan once the items are handed over.</p>
+            }
+        }
+        else if (isLender && contract.LoanStatus == LoanStatuses.Pending)
+        {
+            <p class="mt-2">Waiting for @contract.BorrowerName to sign.</p>
         }
 
         @if (errorMessage != "")
@@ -362,7 +384,7 @@ else
 
             if (signed)
             {
-                successMessage = $"Contract signed. Your loan from {lenderName} is now active.";
+                successMessage = $"Contract signed. {lenderName} will activate the loan once the items are handed over.";
             }
             else
             {
@@ -399,4 +421,45 @@ else
         utc == null ? "" :
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Eastern)
             .ToString("MMMM d, yyyy 'at' h:mm tt", Us) + " ET";
+
+// The lender confirms the handover, which makes the loan Active
+    private async Task ActivateLoan()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        var confirmed = await DialogService.Confirm(
+            "Have the items been handed over to the borrower?",
+            "Activate loan?",
+            new ConfirmOptions { OkButtonText = "Yes, activate", CancelButtonText = "Not yet" });
+
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        saving = true;
+
+        try
+        {
+            if (await LoanRepo.ActivateAsync(LoanId, accountId))
+            {
+                successMessage = "Loan activated.";
+            }
+            else
+            {
+                errorMessage = "This loan can't be activated. It may already be active, or the contract isn't fully signed.";
+            }
+
+            await LoadContract();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not activate the loan: " + ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
 }

@@ -364,26 +364,27 @@ const string sql = @"
         return loans;
     }
     
-    public async Task<bool> ActivateAsync(Guid loanId, Guid borrowerId)
+    public async Task<bool> ActivateAsync(Guid loanId, Guid lenderId)
     {
         const string sql = @"
-            UPDATE dbo.Loan
+            UPDATE l
             SET Status = @Active
-            WHERE LoanID = @LoanID
-            AND BorrowerAccountID = @BorrowerID
-            AND Status = @Pending;";
+            FROM dbo.Loan l
+            JOIN dbo.[Contract] c ON c.ContractID = l.ContractID
+            WHERE l.LoanID = @LoanID
+              AND l.LenderID = @LenderID
+              AND l.Status = @Pending
+              AND c.LenderSignature IS NOT NULL
+              AND c.BorrowerSignature IS NOT NULL;";
 
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
-
         await using var cmd = new SqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@LoanID", loanId);
-        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
         cmd.Parameters.AddWithValue("@Active", LoanStatuses.Active);
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@LenderID", lenderId);
         cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
-
-        int rowsAffected = await cmd.ExecuteNonQueryAsync();
-        return rowsAffected > 0;
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
     public Task<bool> CancelAsync(Guid loanId, Guid lenderId) =>

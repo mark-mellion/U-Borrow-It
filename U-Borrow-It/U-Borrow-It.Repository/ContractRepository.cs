@@ -162,10 +162,10 @@ public class ContractRepository : IContractRepository
         await transaction.CommitAsync();
         return true;
     }
-
+    
     public async Task<bool> SignAsBorrowerAsync(Guid loanId, Guid borrowerId, string signature)
     {
-        const string signSql = @"
+        const string sql = @"
             UPDATE c
             SET BorrowerSignature = @BorrowerSignature,
                 BorrowerSignedDate = GETUTCDATE()
@@ -177,46 +177,13 @@ public class ContractRepository : IContractRepository
               AND c.LenderSignature IS NOT NULL
               AND c.BorrowerSignature IS NULL;";
 
-        const string activateSql = @"
-            UPDATE dbo.Loan
-            SET Status = @Active
-            WHERE LoanID = @LoanID
-              AND BorrowerAccountID = @BorrowerID
-              AND Status = @Pending;";
-
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
-        await using var transaction = conn.BeginTransaction();
-
-        await using (var signCmd = new SqlCommand(signSql, conn, transaction))
-        {
-            signCmd.Parameters.AddWithValue("@BorrowerSignature", signature.Trim());
-            signCmd.Parameters.AddWithValue("@LoanID", loanId);
-            signCmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
-            signCmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
-
-            if (await signCmd.ExecuteNonQueryAsync() == 0)
-            {
-                await transaction.RollbackAsync();
-                return false;
-            }
-        }
-
-        await using (var activateCmd = new SqlCommand(activateSql, conn, transaction))
-        {
-            activateCmd.Parameters.AddWithValue("@Active", LoanStatuses.Active);
-            activateCmd.Parameters.AddWithValue("@LoanID", loanId);
-            activateCmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
-            activateCmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
-
-            if (await activateCmd.ExecuteNonQueryAsync() == 0)
-            {
-                await transaction.RollbackAsync();
-                return false;
-            }
-        }
-
-        await transaction.CommitAsync();
-        return true;
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@BorrowerSignature", signature.Trim());
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 }
