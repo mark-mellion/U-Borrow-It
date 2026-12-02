@@ -543,32 +543,41 @@ const string sql = @"
         };
     }
 
-    // Returns every loan the lender has made
-    public async Task<List<LoanHistoryEntry>> GetHistoryAsync(Guid lenderId)
+    // Returns the account's loans from either side narrowed by the filter. 
+    // IsBorrower says which side the account was on
+    public async Task<List<LoanHistoryEntry>> GetHistoryAsync(Guid accountId, LoanHistoryFilter filter)
     {
         const string sql = @"
             SELECT l.LoanID,
                    l.Status,
-                   CONCAT_WS(' ', a.FirstName, a.LastName) AS BorrowerName,
+                   CAST(CASE WHEN l.BorrowerAccountID = @AccountID THEN 1 ELSE 0 END AS BIT) AS IsBorrower,
+                   CASE WHEN l.BorrowerAccountID = @AccountID
+                        THEN CONCAT_WS(' ', lender.FirstName, lender.LastName)
+                        ELSE CONCAT_WS(' ', borrower.FirstName, borrower.LastName)
+                   END AS OtherPartyName,
                    items.ItemTitles,
                    l.DateOfLoan,
                    l.DateOfExpectedReturn,
                    l.DateReturned
             FROM dbo.Loan l
-            JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
+            JOIN dbo.Account lender ON lender.AccountID = l.LenderID
+            JOIN dbo.Account borrower ON borrower.AccountID = l.BorrowerAccountID
             CROSS APPLY (
                 SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
                 FROM dbo.Loan_LentItem lli
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
-            WHERE l.LenderID = @LenderID
+            WHERE ((@IncludeLending = 1 AND l.LenderID = @AccountID)
+                OR (@IncludeBorrowing = 1 AND l.BorrowerAccountID = @AccountID))
             ORDER BY l.DateOfLoan DESC;";
 
         var loans = new List<LoanHistoryEntry>();
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
         await using var cmd = new SqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@LenderID", lenderId);
+        cmd.Parameters.AddWithValue("@AccountID", accountId);
+        cmd.Parameters.AddWithValue("@IncludeLending", filter.IncludeLending);
+        cmd.Parameters.AddWithValue("@IncludeBorrowing", filter.IncludeBorrowing);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -576,11 +585,12 @@ const string sql = @"
             {
                 LoanID               = reader.GetGuid(0),
                 Status               = reader.GetString(1),
-                BorrowerName         = reader.GetString(2),
-                ItemTitles           = reader.IsDBNull(3) ? "" : reader.GetString(3),
-                DateOfLoan           = reader.GetDateTime(4),
-                DateOfExpectedReturn = reader.GetDateTime(5),
-                DateReturned         = reader.IsDBNull(6) ? null : reader.GetDateTime(6)
+                IsBorrower           = reader.GetBoolean(2),
+                OtherPartyName       = reader.GetString(3),
+                ItemTitles           = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                DateOfLoan           = reader.GetDateTime(5),
+                DateOfExpectedReturn = reader.GetDateTime(6),
+                DateReturned         = reader.IsDBNull(7) ? null : reader.GetDateTime(7)
             });
         }
         return loans;

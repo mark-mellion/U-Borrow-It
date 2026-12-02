@@ -20,7 +20,7 @@ public interface ILoanRepository
 
     Task<List<LentItem>> GetAvailableCollateralAsync(Guid borrowerId);
     Task<LoanDetails?> GetDetailsAsync(Guid loanId, Guid lenderId);
-    Task<List<LoanHistoryEntry>> GetHistoryAsync(Guid lenderId);
+    Task<List<LoanHistoryEntry>> GetHistoryAsync(Guid accountId, LoanHistoryFilter filter);
 
     // Other users' active items that aren't on a pending or active loan and
     // whose title contains the search text (none of them if it's blank).
