@@ -56,6 +56,27 @@ else
             </p>
         </div>
 
+        @if (!isLender && contract.BorrowerSignature == null && contract.LoanStatus == LoanStatuses.Pending)
+        {
+            @* The borrower signs the contract the lender already signed *@
+            <RadzenStack Gap="1rem" Style="max-width: 800px;" class="mt-2">
+                <RadzenFormField Text="@($"Type your full name to sign ({contract.BorrowerName})")" Style="width: 100%;">
+                    <RadzenTextBox @bind-Value="signature" MaxLength="100" />
+                </RadzenFormField>
+
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                    <RadzenCheckBox @bind-Value="agreed" Name="agreeToContract" />
+                    <RadzenLabel Text="I agree to the terms of this contract and to signing it electronically."
+                                 Component="agreeToContract" />
+                </RadzenStack>
+
+                <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+                    <RadzenButton Text="Sign and accept" Icon="draw" ButtonStyle="ButtonStyle.Primary"
+                                  Click="SignAndAccept" Disabled="@saving" />
+                </RadzenStack>
+            </RadzenStack>
+        }
+
         @if (errorMessage != "")
         {
             <p style="color: red;">@errorMessage</p>
@@ -307,6 +328,54 @@ else
         catch (Exception ex)
         {
             errorMessage = "Could not save the contract: " + ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // The borrower signs the lender-signed contract, which also makes the loan Active.
+    private async Task SignAndAccept()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        if (!SignatureMatches(signature, contract!.BorrowerName))
+        {
+            errorMessage = $"Your signature must match the name on your account: {contract.BorrowerName}.";
+            return;
+        }
+
+        if (!agreed)
+        {
+            errorMessage = "Please confirm that you agree to the contract.";
+            return;
+        }
+
+        saving = true;
+        var lenderName = contract.LenderName;
+
+        try
+        {
+            bool signed = await ContractRepo.SignAsBorrowerAsync(LoanId, accountId, signature);
+
+            if (signed)
+            {
+                successMessage = $"Contract signed. Your loan from {lenderName} is now active.";
+            }
+            else
+            {
+                errorMessage = "This contract has already been signed, or the loan is no longer pending.";
+            }
+
+            signature = "";
+            agreed = false;
+            await LoadContract();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not sign the contract: " + ex.Message;
         }
         finally
         {

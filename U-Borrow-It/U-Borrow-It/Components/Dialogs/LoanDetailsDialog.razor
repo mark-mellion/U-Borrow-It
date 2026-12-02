@@ -83,27 +83,17 @@
                   Variant="Variant.Outlined"
                   Click="@(() => DialogService.Close(LoanDetailsResult.Contract))" />
 
-    @if (ShowActions)
+        @if (ShowActions && !IsBorrower)
     {
         @if (Loan.Status == LoanStatuses.Pending)
         {
-            @if (IsBorrower)
-            {
-                <RadzenButton Text="Accept and activate"
-                              Icon="check"
-                              ButtonStyle="ButtonStyle.Primary"
-                              Click="@(() => DialogService.Close(LoanDetailsResult.Activate))" />
-            }
-            else
-            {
-                <RadzenButton Text="Cancel loan"
-                              Icon="cancel"
-                              ButtonStyle="ButtonStyle.Danger"
-                              Variant="Variant.Outlined"
-                              Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
-            }
+            <RadzenButton Text="Cancel loan"
+                          Icon="cancel"
+                          ButtonStyle="ButtonStyle.Danger"
+                          Variant="Variant.Outlined"
+                          Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
         }
-        else if (Loan.Status == LoanStatuses.Active && !IsBorrower)
+        else if (Loan.Status == LoanStatuses.Active)
         {
             <RadzenButton Text="Close loan"
                           Icon="assignment_turned_in"
