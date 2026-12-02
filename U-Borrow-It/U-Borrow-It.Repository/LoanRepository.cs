@@ -569,6 +569,12 @@ const string sql = @"
                 WHERE lli.LoanID = l.LoanID) items
             WHERE ((@IncludeLending = 1 AND l.LenderID = @AccountID)
                 OR (@IncludeBorrowing = 1 AND l.BorrowerAccountID = @AccountID))
+              AND (@ItemSearch IS NULL OR EXISTS (
+                    SELECT 1
+                    FROM dbo.Loan_LentItem lli
+                    JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
+                    WHERE lli.LoanID = l.LoanID
+                      AND CHARINDEX(@ItemSearch, li.Title) > 0))
             ORDER BY l.DateOfLoan DESC;";
 
         var loans = new List<LoanHistoryEntry>();
@@ -578,6 +584,7 @@ const string sql = @"
         cmd.Parameters.AddWithValue("@AccountID", accountId);
         cmd.Parameters.AddWithValue("@IncludeLending", filter.IncludeLending);
         cmd.Parameters.AddWithValue("@IncludeBorrowing", filter.IncludeBorrowing);
+        cmd.Parameters.AddWithValue("@ItemSearch", ToDbValue(filter.ItemSearch));
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {

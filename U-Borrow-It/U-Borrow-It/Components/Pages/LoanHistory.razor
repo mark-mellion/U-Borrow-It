@@ -23,17 +23,45 @@ else if (!accountLinked)
 }
 else
 {
-    @* Filters *@
-    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap"
-                 Gap="1rem" class="mb-3">
-        <RadzenSelectBar @bind-Value="roleFilter" TValue="string" Change="@((string _) => LoadHistory())">
-            <Items>
-                <RadzenSelectBarItem Text="All" Value="@("All")" />
-                <RadzenSelectBarItem Text="Lending" Value="@("Lending")" />
-                <RadzenSelectBarItem Text="Borrowing" Value="@("Borrowing")" />
-            </Items>
-        </RadzenSelectBar>
-    </RadzenStack>
+    <RadzenButton Text="Filters" Icon="@(filtersOpen ? "expand_less" : "filter_list")"
+                  ButtonStyle="ButtonStyle.Light" class="mb-2"
+                  Click="@(() => filtersOpen = !filtersOpen)" />
+
+    @if (filtersOpen)
+    {
+        <RadzenCard class="mb-3" Style="max-width: 800px;">
+            <RadzenStack Gap="1rem">
+                <div>
+                    <RadzenText TextStyle="TextStyle.Subtitle2">Show</RadzenText>
+                    <RadzenSelectBar @bind-Value="roleFilter" TValue="string"
+                                     Change="@((string _) => LoadHistory())">
+                        <Items>
+                            <RadzenSelectBarItem Text="All" Value="@("All")" />
+                            <RadzenSelectBarItem Text="Lending" Value="@("Lending")" />
+                            <RadzenSelectBarItem Text="Borrowing" Value="@("Borrowing")" />
+                        </Items>
+                    </RadzenSelectBar>
+                </div>
+
+                <div>
+                    <RadzenText TextStyle="TextStyle.Subtitle2">Item</RadzenText>
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                        <div style="flex: 1;" @onkeydown="ItemSearchKeyDown">
+                            <RadzenTextBox @bind-Value="itemSearch" Immediate="true" MaxLength="100"
+                                           Placeholder="Search by item name" Style="width: 100%;" />
+                        </div>
+                        <RadzenButton Text="Search" Icon="search" Click="LoadHistory" />
+                        @if (itemSearch != "")
+                        {
+                            <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" title="Clear"
+                                          Click="ClearItemSearch" />
+                        }
+                    </RadzenStack>
+                </div>
+
+            </RadzenStack>
+        </RadzenCard>
+    }
 
     @if (errorMessage != "")
     {
@@ -77,8 +105,9 @@ else
     private string errorMessage = "";
     private List<LoanHistoryEntry> loans = new();
 
-    // Filter values
     private string roleFilter = "All";
+    private string itemSearch = "";
+    private bool filtersOpen = false;
 
 // Looks up the signed-in user's AccountID, then loads their history.
     protected override async Task OnInitializedAsync()
@@ -116,7 +145,8 @@ else
         var filter = new LoanHistoryFilter
         {
             IncludeLending = roleFilter != "Borrowing",
-            IncludeBorrowing = roleFilter != "Lending"
+            IncludeBorrowing = roleFilter != "Lending",
+            ItemSearch = itemSearch
         };
 
         try
@@ -167,5 +197,20 @@ else
         {
             errorMessage = "Could not load loan: " + ex.Message;
         }
+    }
+
+    // Lets the user press Enter instead of clicking Search.
+    private async Task ItemSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadHistory();
+        }
+    }
+
+    private async Task ClearItemSearch()
+    {
+        itemSearch = "";
+        await LoadHistory();
     }
 }
