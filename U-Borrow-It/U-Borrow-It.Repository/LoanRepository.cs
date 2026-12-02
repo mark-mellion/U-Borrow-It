@@ -346,7 +346,9 @@ const string sql = @"
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
             WHERE l.BorrowerAccountID = @BorrowerID
-              AND (s.ReservesItems = 1 OR l.Status = @Requested)
+              AND (s.ReservesItems = 1
+                   OR l.Status = @Requested
+                   OR (l.Status = @Declined AND l.DateOfExpectedReturn >= CAST(GETDATE() AS DATE)))
             ORDER BY l.DateOfExpectedReturn;";
 
         var loans = new List<ActiveLoan>();
@@ -355,6 +357,7 @@ const string sql = @"
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
         cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
+        cmd.Parameters.AddWithValue("@Declined", LoanStatuses.Declined);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {

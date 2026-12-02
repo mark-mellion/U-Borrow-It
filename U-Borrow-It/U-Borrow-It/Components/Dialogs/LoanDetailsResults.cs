@@ -7,5 +7,6 @@ public enum LoanDetailsResult
     Close,
     Contract,
     Review,
-    Decline
+    Decline,
+    Withdraw
 }

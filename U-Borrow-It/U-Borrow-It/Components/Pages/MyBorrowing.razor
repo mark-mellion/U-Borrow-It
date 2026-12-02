@@ -57,9 +57,12 @@ else
                         @loan.ItemTitles
                     </button>
                     borrowed from @loan.LenderName,
-                    @(loan.Status == LoanStatuses.Pending
-                        ? "pending"
-                        : $"due {loan.DateOfExpectedReturn.ToShortDateString()}")
+                    @(loan.Status switch
+                    {
+                        LoanStatuses.Requested => $"requested from {loan.LenderName}",
+                        LoanStatuses.Declined  => $"declined by {loan.LenderName}",
+                        _ => $"borrowed from {loan.LenderName}, due {loan.DateOfExpectedReturn.ToShortDateString()}"
+                    })
                 </li>
             }
         </ul>
@@ -158,6 +161,34 @@ else
         if (result is LoanDetailsResult.Contract)
         {
             Navigation.NavigateTo($"contract/{loan.LoanID}");
+        }
+        else if (result is LoanDetailsResult.Withdraw)
+        {
+            var confirmed = await DialogService.Confirm(
+                $"Withdraw your request for {details.ItemTitles}?",
+                "Withdraw request?",
+                new ConfirmOptions { OkButtonText = "Withdraw", CancelButtonText = "Keep it" });
+
+            if (confirmed == true)
+            {
+                try
+                {
+                    if (await LoanRepo.WithdrawRequestAsync(loan.LoanID, accountId))
+                    {
+                        successMessage = "Request withdrawn.";
+                    }
+                    else
+                    {
+                        errorMessage = "That request has already been answered. The list has been refreshed.";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errorMessage = "Could not withdraw request: " + ex.Message;
+                }
+
+                await LoadLoans();
+            }
         }
     }
 }
