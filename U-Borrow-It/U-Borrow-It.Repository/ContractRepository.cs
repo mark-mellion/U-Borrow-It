@@ -122,7 +122,7 @@ public class ContractRepository : IContractRepository
         const string insertContractSql = @"
             INSERT INTO dbo.[Contract] (Verbiage, ContractTemplateID, LenderSignature, LenderSignedDate)
             OUTPUT inserted.ContractID
-            VALUES (@Verbiage, @ContractTemplateID, @LenderSignature, GETDATE());";
+            VALUES (@Verbiage, @ContractTemplateID, @LenderSignature, GETUTCDATE());";
 
         const string linkLoanSql = @"
             UPDATE dbo.Loan
@@ -168,7 +168,7 @@ public class ContractRepository : IContractRepository
         const string signSql = @"
             UPDATE c
             SET BorrowerSignature = @BorrowerSignature,
-                BorrowerSignedDate = GETDATE()
+                BorrowerSignedDate = GETUTCDATE()
             FROM dbo.[Contract] c
             JOIN dbo.Loan l ON l.ContractID = c.ContractID
             WHERE l.LoanID = @LoanID
