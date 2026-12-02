@@ -60,7 +60,8 @@ else
                     <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
                         @loan.ItemTitles
                     </button>
-                    lent to @loan.BorrowerName, due @loan.DateOfExpectedReturn.ToShortDateString()
+                    @(loan.Status == LoanStatuses.Requested ? "requested by" : "lent to") @loan.BorrowerName,
+                    due @loan.DateOfExpectedReturn.ToShortDateString()
                 </li>
             }
         </ul>
@@ -220,6 +221,46 @@ else
         {
             await UpdateLoanStatus(() => LoanRepo.ActivateAsync(loan.LoanID, accountId),
                 "Have the items been handed over to the borrower?", "Loan activated.");
+        }
+        else if (result is LoanDetailsResult.Decline)
+        {
+            await UpdateLoanStatus(() => LoanRepo.DeclineRequestAsync(loan.LoanID, accountId),
+                $"Decline {details.BorrowerName}'s request?", "Request declined.");
+        }
+        else if (result is LoanDetailsResult.Review)
+        {
+            var approved = await DialogService.OpenAsync<ReviewRequestDialog>(
+                "Review request",
+                new Dictionary<string, object> { { "Loan", details } },
+                new DialogOptions
+                {
+                    ShowClose = false,
+                    CloseDialogOnOverlayClick = false,
+                    CloseDialogOnEsc = false,
+                    Width = "min(700px, calc(100vw - 4rem))"
+                });
+
+            if (approved is LoanTerms terms)
+            {
+                try
+                {
+                    if (await LoanRepo.ApproveRequestAsync(loan.LoanID, accountId, terms))
+                    {
+                        // Approved: the loan is Pending, so write its contract next.
+                        Navigation.NavigateTo($"contract/{loan.LoanID}");
+                    }
+                    else
+                    {
+                        errorMessage = "This request can't be approved. The item may now be on another loan, " +
+                                       "or the borrower withdrew the request.";
+                        await LoadLoans();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errorMessage = "Could not approve request: " + ex.Message;
+                }
+            }
         }
         else if (result is LoanDetailsResult.Close)
         {

@@ -5,5 +5,7 @@ public enum LoanDetailsResult
     Activate,
     Cancel,
     Close,
-    Contract
+    Contract,
+    Review,
+    Decline
 }

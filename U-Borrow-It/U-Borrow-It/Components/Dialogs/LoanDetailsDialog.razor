@@ -83,14 +83,34 @@
  
     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween"
              AlignItems="AlignItems.Center">
-    @* Available on every loan; the contract page shows whatever applies *@
-    <RadzenButton Text="Contract" Icon="description" ButtonStyle="ButtonStyle.Secondary"
-                  Variant="Variant.Outlined"
-                  Click="@(() => DialogService.Close(LoanDetailsResult.Contract))" />
+    @if (Loan.Status != LoanStatuses.Requested)
+    {
+        <RadzenButton Text="Contract" Icon="description" ButtonStyle="ButtonStyle.Secondary"
+                      Variant="Variant.Outlined"
+                      Click="@(() => DialogService.Close(LoanDetailsResult.Contract))" />
+    }
+    else
+    {
+        <span></span> // keeps action buttons on the right when Contract is hidden.
+    }
 
     @if (ShowActions && !IsBorrower)
     {
-        @if (Loan.Status == LoanStatuses.Pending || Loan.Status == LoanStatuses.Ready)
+        @if (Loan.Status == LoanStatuses.Requested)
+        {
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                <RadzenButton Text="Decline"
+                              Icon="close"
+                              ButtonStyle="ButtonStyle.Danger"
+                              Variant="Variant.Outlined"
+                              Click="@(() => DialogService.Close(LoanDetailsResult.Decline))" />
+                <RadzenButton Text="Review request"
+                              Icon="rate_review"
+                              ButtonStyle="ButtonStyle.Primary"
+                              Click="@(() => DialogService.Close(LoanDetailsResult.Review))" />
+            </RadzenStack>
+        }
+        else if (Loan.Status == LoanStatuses.Pending || Loan.Status == LoanStatuses.Ready)
         {
             <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
                 <RadzenButton Text="Cancel loan"
@@ -115,7 +135,7 @@
                           Click="@(() => DialogService.Close(LoanDetailsResult.Close))" />
         }
     }
-    </RadzenStack>
+</RadzenStack>
 
 </RadzenStack>
 
