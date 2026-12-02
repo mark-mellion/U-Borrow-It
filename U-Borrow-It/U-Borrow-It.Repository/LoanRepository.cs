@@ -577,6 +577,15 @@ const string sql = @"
                       AND CHARINDEX(@ItemSearch, li.Title) > 0))
               AND (@StartDate IS NULL OR l.DateOfLoan >= @StartDate)
               AND (@EndDate IS NULL OR l.DateOfLoan < DATEADD(DAY, 1, @EndDate))
+              AND (@Statuses IS NULL
+                   OR (l.Status <> @Active
+                       AND l.Status IN (SELECT value FROM STRING_SPLIT(@Statuses, ',')))
+                   OR (l.Status = @Active
+                       AND l.DateOfExpectedReturn < CAST(GETDATE() AS DATE)
+                       AND @Overdue IN (SELECT value FROM STRING_SPLIT(@Statuses, ',')))
+                   OR (l.Status = @Active
+                       AND l.DateOfExpectedReturn >= CAST(GETDATE() AS DATE)
+                       AND @Active IN (SELECT value FROM STRING_SPLIT(@Statuses, ','))))
             ORDER BY l.DateOfLoan DESC;";
 
         var loans = new List<LoanHistoryEntry>();
@@ -589,6 +598,10 @@ const string sql = @"
         cmd.Parameters.AddWithValue("@ItemSearch", ToDbValue(filter.ItemSearch));
         cmd.Parameters.AddWithValue("@StartDate", (object?)filter.StartDate?.Date ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@EndDate", (object?)filter.EndDate?.Date ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Statuses",
+            filter.Statuses.Count == 0 ? DBNull.Value : string.Join(",", filter.Statuses));
+        cmd.Parameters.AddWithValue("@Active", LoanStatuses.Active);
+        cmd.Parameters.AddWithValue("@Overdue", "Overdue"); // Shown as a status, but never stored
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {

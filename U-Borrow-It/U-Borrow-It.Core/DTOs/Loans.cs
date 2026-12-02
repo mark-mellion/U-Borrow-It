@@ -95,6 +95,7 @@ public class LoanHistoryFilter
     public string? ItemSearch { get; set; }   // Blank means any item
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+    public List<string> Statuses { get; set; } = new();  // Status names or "Overdue"; empty means all
 }
 
 // The terms of a loan proposed by a borrower in a request

@@ -23,7 +23,8 @@ else if (!accountLinked)
 }
 else
 {
-    <RadzenButton Text="Filters" Icon="@(filtersOpen ? "expand_less" : "filter_list")"
+    <RadzenButton Text="@(activeFilterCount > 0 ? $"Filters ({activeFilterCount})" : "Filters")"
+                  Icon="@(filtersOpen ? "expand_less" : "filter_list")"
                   ButtonStyle="ButtonStyle.Light" class="mb-2"
                   Click="@(() => filtersOpen = !filtersOpen)" />
 
@@ -72,6 +73,36 @@ else
                                           Change="@((DateTime? _) => LoadHistory())" />
                     </RadzenStack>
                 </div>
+
+                <div>
+                    <RadzenText TextStyle="TextStyle.Subtitle2">Status</RadzenText>
+                    <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="1rem">
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.25rem">
+                            <RadzenCheckBox TValue="bool" Value="@(selectedStatuses.Count == 0)"
+                                            Change="@((bool isChecked) => SelectAllStatuses(isChecked))"
+                                            Name="statusAll" />
+                            <RadzenLabel Text="All" Component="statusAll" />
+                        </RadzenStack>
+
+                        @foreach (var status in statusOptions)
+                        {
+                            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.25rem">
+                                <RadzenCheckBox TValue="bool" Value="@selectedStatuses.Contains(status)"
+                                                Change="@((bool isChecked) => ToggleStatus(status, isChecked))"
+                                                Name="@($"status{status}")" />
+                                <RadzenLabel Text="@status" Component="@($"status{status}")" />
+                            </RadzenStack>
+                        }
+                    </RadzenStack>
+                </div>
+
+                @if (activeFilterCount > 0)
+                {
+                    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+                        <RadzenButton Text="Clear all filters" Icon="filter_alt_off"
+                                      ButtonStyle="ButtonStyle.Light" Click="ClearAllFilters" />
+                    </RadzenStack>
+                }
 
             </RadzenStack>
         </RadzenCard>
@@ -123,6 +154,21 @@ else
     private string itemSearch = "";
     private DateTime? startDate;
     private DateTime? endDate;
+    private HashSet<string> selectedStatuses = new();  // Empty means All
+
+    // In lifecycle order. Overdue is shown as a status but worked out from the due date.
+    private static readonly string[] statusOptions =
+    {
+        LoanStatuses.Requested, LoanStatuses.Pending, LoanStatuses.Ready, LoanStatuses.Active,
+        "Overdue", LoanStatuses.Closed, LoanStatuses.Canceled, LoanStatuses.Declined
+    };
+
+    // How many filters are narrowing the list, shown on the Filters button.
+    private int activeFilterCount =>
+        (roleFilter != "All" ? 1 : 0)
+        + (itemSearch.Trim() != "" ? 1 : 0)
+        + (startDate != null || endDate != null ? 1 : 0)
+        + (selectedStatuses.Count > 0 ? 1 : 0);
     private bool filtersOpen = false;
 
 // Looks up the signed-in user's AccountID, then loads their history.
@@ -170,7 +216,8 @@ else
             IncludeBorrowing = roleFilter != "Lending",
             ItemSearch = itemSearch,
             StartDate = startDate,
-            EndDate = endDate
+            EndDate = endDate,
+            Statuses = selectedStatuses.ToList()
         };
 
         try
@@ -236,5 +283,46 @@ else
     {
         itemSearch = "";
         await LoadHistory();
+    }
+
+    // Puts every filter back to its default and reloads the full list.
+    private async Task ClearAllFilters()
+    {
+        roleFilter = "All";
+        itemSearch = "";
+        startDate = null;
+        endDate = null;
+        selectedStatuses.Clear();
+        await LoadHistory();
+    }
+
+    // Toggles one status
+    private async Task ToggleStatus(string status, bool isChecked)
+    {
+        if (isChecked)
+        {
+            selectedStatuses.Add(status);
+        }
+        else
+        {
+            selectedStatuses.Remove(status);
+        }
+
+        if (selectedStatuses.Count == statusOptions.Length)
+        {
+            selectedStatuses.Clear();
+        }
+
+        await LoadHistory();
+    }
+
+// Toggling All clears the individual choices
+    private async Task SelectAllStatuses(bool isChecked)
+    {
+        if (isChecked)
+        {
+            selectedStatuses.Clear();
+            await LoadHistory();
+        }
     }
 }
