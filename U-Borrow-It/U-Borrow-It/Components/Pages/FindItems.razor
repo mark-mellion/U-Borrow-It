@@ -1,0 +1,242 @@
+@page "/find-items"
+@attribute [Authorize]
+@using System.Security.Claims
+@using U_Borrow_It.Core.DTOs
+@using U_Borrow_It.Core.Interfaces
+@using U_Borrow_It.Components.Dialogs
+@inject IAccountRepository AccountRepo
+@inject ILoanRepository LoanRepo
+@inject DialogService DialogService
+
+<PageTitle>Find Items</PageTitle>
+
+<h3>Find Items</h3>
+
+@if (loading)
+{
+    <p>Loading…</p>
+}
+else if (!accountLinked)
+{
+    <p>Your login isn't linked to an account yet. Please contact an administrator.</p>
+}
+else
+{
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem"
+                 class="mb-3" Style="max-width: 600px;">
+        <div style="flex: 1;" @onkeydown="SearchKeyDown">
+            <RadzenFormField Text="Search items by name" Style="width: 100%;">
+                <RadzenTextBox @bind-Value="searchText" Immediate="true" MaxLength="100" />
+            </RadzenFormField>
+        </div>
+        <RadzenButton Text="Search" Icon="search" Click="NewSearch" Disabled="@searching" />
+    </RadzenStack>
+
+    @if (successMessage != "")
+    {
+        <p style="color: green;">@successMessage</p>
+    }
+    @if (errorMessage != "")
+    {
+        <p style="color: red;">@errorMessage</p>
+    }
+
+    @if (currentSearch == "")
+    {
+        <p>Type at least one letter to search other users' items.</p>
+    }
+    else if (result.Items.Count == 0)
+    {
+        <p>No available items match "@currentSearch".</p>
+    }
+    else
+    {
+        <p>Showing @(skip + 1)–@(skip + result.Items.Count) of @result.TotalCount</p>
+
+        <ul>
+            @foreach (var item in result.Items)
+            {
+                <li>
+                    <button class="btn btn-link p-0" @onclick="() => OpenDetails(item)">
+                        @item.Title
+                    </button>
+                </li>
+            }
+        </ul>
+
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+            <RadzenButton Text="Previous" Icon="chevron_left" ButtonStyle="ButtonStyle.Light"
+                          Disabled="@(skip == 0 || searching)" Click="PreviousPage" />
+            <RadzenButton Text="Next" Icon="chevron_right" ButtonStyle="ButtonStyle.Light"
+                          Disabled="@(skip + PageSize >= result.TotalCount || searching)" Click="NextPage" />
+        </RadzenStack>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
+
+    private const int PageSize = 20;
+
+    private Guid accountId;
+    private bool accountLinked = false;
+    private bool loading = true;
+    private bool searching = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    private string searchText = "";     // What's in the search box
+    private string currentSearch = "";  // The search the results are for
+    private int skip = 0;               // How many results come before this page
+    private ItemSearchResult result = new();
+
+// Looks up the signed-in user's AccountID. No search runs until they type.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateTask;
+            var userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (userId != null)
+            {
+                var foundId = await AccountRepo.GetAccountIdForUserAsync(userId);
+                if (foundId != null)
+                {
+                    accountId = foundId.Value;
+                    accountLinked = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not load your account: " + ex.Message;
+            accountLinked = true; // Show the error instead of the "not linked" message
+        }
+
+        loading = false;
+    }
+
+// Starts a new search from the first page.
+    private async Task NewSearch()
+    {
+        successMessage = "";
+        currentSearch = searchText.Trim();
+        skip = 0;
+        await RunSearch();
+    }
+
+    private async Task RunSearch()
+    {
+        errorMessage = "";
+
+        if (currentSearch == "")
+        {
+            result = new ItemSearchResult();
+            return;
+        }
+
+        searching = true;
+
+        try
+        {
+            result = await LoanRepo.SearchBorrowableItemsAsync(accountId, currentSearch, skip, PageSize);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not search items: " + ex.Message;
+        }
+        finally
+        {
+            searching = false;
+        }
+    }
+
+    private async Task NextPage()
+    {
+        skip += PageSize;
+        await RunSearch();
+    }
+
+    private async Task PreviousPage()
+    {
+        skip = Math.Max(0, skip - PageSize);
+        await RunSearch();
+    }
+
+// Lets the borrower press Enter instead of clicking Search.
+    private async Task SearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !searching)
+        {
+            await NewSearch();
+        }
+    }
+
+// Shows the item's details. Choosing Request opens the request dialog.
+    private async Task OpenDetails(BorrowableItem item)
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        var wantsToRequest = await DialogService.OpenAsync<BorrowableItemDialog>(
+            item.Title,
+            new Dictionary<string, object> { { "Item", item } },
+            new DialogOptions
+            {
+                ShowClose = true,
+                CloseDialogOnOverlayClick = true,
+                Width = "min(600px, calc(100vw - 4rem))"
+            });
+
+        if (wantsToRequest is true)
+        {
+            await RequestItem(item);
+        }
+    }
+
+// Opens the request dialog, then saves the request with the proposed terms.
+    private async Task RequestItem(BorrowableItem item)
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        var terms = await DialogService.OpenAsync<RequestLoanDialog>(
+            $"Request {item.Title}",
+            new Dictionary<string, object> { { "Item", item } },
+            new DialogOptions
+            {
+                ShowClose = false,
+                CloseDialogOnOverlayClick = false,
+                CloseDialogOnEsc = false,
+                Width = "min(700px, calc(100vw - 4rem))"
+            });
+
+        if (terms is not LoanTerms proposedTerms)
+        {
+            return; // Canceled
+        }
+
+        try
+        {
+            var loanId = await LoanRepo.RequestAsync(accountId, item.LentItemID, proposedTerms);
+
+            if (loanId == null)
+            {
+                errorMessage = $"{item.Title} can't be requested. It may no longer be available, " +
+                               "or you've already requested it.";
+                await RunSearch();
+            }
+            else
+            {
+                successMessage = $"Request for {item.Title} sent to {item.OwnerName}. " +
+                                 "You can follow it on My Borrowing.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Could not send request: " + ex.Message;
+        }
+    }
+}

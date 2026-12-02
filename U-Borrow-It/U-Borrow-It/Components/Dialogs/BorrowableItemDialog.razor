@@ -1,0 +1,26 @@
+@using U_Borrow_It.Core.DTOs
+@inject DialogService DialogService
+
+<RadzenStack Gap="1rem">
+    <div>
+        <RadzenText TextStyle="TextStyle.Subtitle2">Description</RadzenText>
+        <RadzenText Style="white-space: pre-wrap;">
+            @(string.IsNullOrWhiteSpace(Item.Description) ? "No description" : Item.Description)
+        </RadzenText>
+    </div>
+
+    <div>
+        <RadzenText TextStyle="TextStyle.Subtitle2">Owner</RadzenText>
+        <RadzenText>@Item.OwnerName</RadzenText>
+    </div>
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+        <RadzenButton Text="Request this item" Icon="send" ButtonStyle="ButtonStyle.Primary"
+                      Click="@(() => DialogService.Close(true))" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter]
+    public BorrowableItem Item { get; set; } = default!;
+}

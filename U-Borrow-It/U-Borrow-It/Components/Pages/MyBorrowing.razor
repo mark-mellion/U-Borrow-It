@@ -23,6 +23,9 @@ else if (!accountLinked)
 }
 else
 {
+    <RadzenButton Text="Find items to borrow" Icon="search" ButtonStyle="ButtonStyle.Primary"
+                  Click="@(() => Navigation.NavigateTo("find-items"))" class="mb-3" />
+
     @if (successMessage != "")
     {
         <p style="color: green;">@successMessage</p>
