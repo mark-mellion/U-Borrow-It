@@ -127,7 +127,19 @@ else
     private Task<AuthenticationState> AuthStateTask { get; set; } = default!;
 
     private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
-    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        private static readonly TimeZoneInfo Eastern = FindEasternTimeZone();
+
+    private static TimeZoneInfo FindEasternTimeZone()
+    {
+        foreach (var id in new[] { "America/New_York", "Eastern Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+            {
+                return zone;
+            }
+        }
+        return TimeZoneInfo.Utc;
+    }
 
     private const string documentStyle =
         "white-space: pre-wrap; font-family: Georgia, serif; line-height: 1.6; max-width: 800px; " +

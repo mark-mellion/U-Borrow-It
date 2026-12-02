@@ -114,11 +114,9 @@ else
                 CloseDialogOnEsc = false,
                 Width = "min(700px, calc(100vw - 4rem))"
             });
-
-        if (created is true)
+        if (created is Guid newLoanId)
         {
-            successMessage = "Loan successfully created.";
-            await LoadLoans();
+            Navigation.NavigateTo($"contract/{newLoanId}");
         }
     }
 
@@ -235,6 +233,10 @@ else
                 await UpdateLoanStatus(() => LoanRepo.CloseAsync(loan.LoanID, accountId, loanReturn),
                     null, "Loan closed.");
             }
+        }
+        else if (result is LoanDetailsResult.Contract)
+        {
+            Navigation.NavigateTo($"contract/{loan.LoanID}");
         }
     }
 }

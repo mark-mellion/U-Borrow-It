@@ -7,6 +7,7 @@
 @inject IAccountRepository AccountRepo
 @inject ILoanRepository LoanRepo
 @inject DialogService DialogService
+@inject NavigationManager Navigation
 
 <PageTitle>Loan History</PageTitle>
 
@@ -105,7 +106,7 @@ else
                 return;
             }
 
-            await DialogService.OpenAsync<LoanDetailsDialog>(
+            var result = await DialogService.OpenAsync<LoanDetailsDialog>(
                 details.ItemTitles,
                 new Dictionary<string, object> { { "Loan", details }, { "ShowActions", false } },
                 new DialogOptions
@@ -114,6 +115,10 @@ else
                     CloseDialogOnOverlayClick = true,
                     Width = "min(700px, calc(100vw - 4rem))"
                 });
+            if (result is LoanDetailsResult.Contract)
+            {
+                Navigation.NavigateTo($"contract/{loan.LoanID}");
+            }
         }
         catch (Exception ex)
         {
