@@ -74,15 +74,28 @@ public class LoanReturn
     public string? Notes { get; set; }
 }
 
+// One row on the Loan History page, from either side of the loan.
 public class LoanHistoryEntry
 {
     public Guid LoanID { get; set; }
     public string Status { get; set; } = "";
-    public string BorrowerName { get; set; } = "";
+    public bool IsBorrower { get; set; }
+    public string OtherPartyName { get; set; } = "";
     public string ItemTitles { get; set; } = "";
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public DateTime? DateReturned { get; set; }
+}
+
+// What to include on the Loan History page
+public class LoanHistoryFilter
+{
+    public bool IncludeLending { get; set; } = true;
+    public bool IncludeBorrowing { get; set; } = true;
+    public string? ItemSearch { get; set; }   // Blank means any item
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public List<string> Statuses { get; set; } = new();  // Status names or "Overdue"; empty means all
 }
 
 // The terms of a loan proposed by a borrower in a request
