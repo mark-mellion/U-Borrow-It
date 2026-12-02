@@ -300,7 +300,7 @@ const string sql = @"
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
             WHERE l.LenderID = @LenderID
-              AND s.ReservesItems = 1
+              AND (s.ReservesItems = 1 OR l.Status = @Requested)
             ORDER BY l.DateOfExpectedReturn;";
 
         var loans = new List<ActiveLoan>();
@@ -308,6 +308,7 @@ const string sql = @"
         await conn.OpenAsync();
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@LenderID", lenderId);
+        cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);        
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -345,7 +346,7 @@ const string sql = @"
                 JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                 WHERE lli.LoanID = l.LoanID) items
             WHERE l.BorrowerAccountID = @BorrowerID
-              AND s.ReservesItems = 1
+              AND (s.ReservesItems = 1 OR l.Status = @Requested)
             ORDER BY l.DateOfExpectedReturn;";
 
         var loans = new List<ActiveLoan>();
@@ -353,6 +354,7 @@ const string sql = @"
         await conn.OpenAsync();
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -577,5 +579,205 @@ const string sql = @"
             });
         }
         return loans;
+    }
+
+        // ---------- Loan requests ----------
+    public async Task<ItemSearchResult> SearchBorrowableItemsAsync(
+        Guid borrowerId, string? search, int skip, int take)
+    {
+        var result = new ItemSearchResult();
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return result;
+        }
+
+        const string sql = @"
+            SELECT li.LentItemID,
+                   li.Title,
+                   ISNULL(li.[Description], '') AS [Description],
+                   CONCAT_WS(' ', owner.FirstName, owner.LastName) AS OwnerName,
+                   COUNT(*) OVER() AS TotalCount
+            FROM dbo.LentItem li
+            JOIN dbo.Account owner ON owner.AccountID = li.AccountID
+            WHERE li.Active = 1
+              AND owner.Active = 1
+              AND li.AccountID <> @BorrowerID
+              AND CHARINDEX(@Search, li.Title) > 0
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem lli
+                  JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = l.Status
+                  WHERE lli.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1)
+            ORDER BY li.Title, li.LentItemID
+            OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        cmd.Parameters.AddWithValue("@Search", search.Trim());
+        cmd.Parameters.AddWithValue("@Skip", skip);
+        cmd.Parameters.AddWithValue("@Take", take);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result.Items.Add(new BorrowableItem
+            {
+                LentItemID  = reader.GetGuid(0),
+                Title       = reader.GetString(1),
+                Description = reader.GetString(2),
+                OwnerName   = reader.GetString(3)
+            });
+            result.TotalCount = reader.GetInt32(4);
+        }
+        return result;
+    }
+
+    public async Task<Guid?> RequestAsync(Guid borrowerId, Guid lentItemId, LoanTerms terms)
+    {
+        // INSERT ... SELECT only inserts a row if the item passes every check.
+        // The lender is whoever owns the item.
+        const string insertLoanSql = @"
+            INSERT INTO dbo.Loan (LenderID, BorrowerAccountID, DateOfLoan, DateOfExpectedReturn,
+                                  RentalPrice, ReturnConditionRequirements, LateReturnPenalty, LossPenalty,
+                                  Status)
+            OUTPUT inserted.LoanID
+            SELECT li.AccountID, @BorrowerID, @DateOfLoan, @DateOfExpectedReturn,
+                   @RentalPrice, @ReturnConditionRequirements, @LateReturnPenalty, @LossPenalty,
+                   @Requested
+            FROM dbo.LentItem li
+            WHERE li.LentItemID = @LentItemID
+              AND li.Active = 1
+              AND li.AccountID <> @BorrowerID
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem lli
+                  JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = l.Status
+                  WHERE lli.LentItemID = li.LentItemID
+                    AND s.ReservesItems = 1)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem lli
+                  JOIN dbo.Loan l ON l.LoanID = lli.LoanID
+                  WHERE lli.LentItemID = li.LentItemID
+                    AND l.BorrowerAccountID = @BorrowerID
+                    AND l.Status = @Requested);";
+
+        const string insertItemSql = @"
+            INSERT INTO dbo.Loan_LentItem (LoanID, LentItemID)
+            VALUES (@LoanID, @LentItemID);";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var transaction = conn.BeginTransaction();
+
+        Guid loanId;
+        await using (var loanCmd = new SqlCommand(insertLoanSql, conn, transaction))
+        {
+            loanCmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+            loanCmd.Parameters.AddWithValue("@LentItemID", lentItemId);
+            loanCmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
+            AddTermsParameters(loanCmd, terms);
+
+            var newId = await loanCmd.ExecuteScalarAsync();
+            if (newId == null)
+            {
+                await transaction.RollbackAsync();
+                return null;
+            }
+            loanId = (Guid)newId;
+        }
+
+        await using (var itemCmd = new SqlCommand(insertItemSql, conn, transaction))
+        {
+            itemCmd.Parameters.AddWithValue("@LoanID", loanId);
+            itemCmd.Parameters.AddWithValue("@LentItemID", lentItemId);
+            await itemCmd.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
+        return loanId;
+    }
+
+    // The lender approves a request with their final terms (Requested -> Pending).
+    public async Task<bool> ApproveRequestAsync(Guid loanId, Guid lenderId, LoanTerms terms)
+    {
+        const string sql = @"
+            UPDATE dbo.Loan
+            SET Status = @Pending,
+                DateOfLoan = @DateOfLoan,
+                DateOfExpectedReturn = @DateOfExpectedReturn,
+                RentalPrice = @RentalPrice,
+                ReturnConditionRequirements = @ReturnConditionRequirements,
+                LateReturnPenalty = @LateReturnPenalty,
+                LossPenalty = @LossPenalty
+            WHERE LoanID = @LoanID
+              AND LenderID = @LenderID
+              AND Status = @Requested
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem mine
+                  JOIN dbo.LentItem li ON li.LentItemID = mine.LentItemID
+                  WHERE mine.LoanID = @LoanID
+                    AND li.Active = 0)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM dbo.Loan_LentItem mine
+                  JOIN dbo.Loan_LentItem other
+                       ON other.LentItemID = mine.LentItemID
+                      AND other.LoanID <> mine.LoanID
+                  JOIN dbo.Loan ol ON ol.LoanID = other.LoanID
+                  JOIN dbo.LoanStatus s ON s.Name = ol.Status
+                  WHERE mine.LoanID = @LoanID
+                    AND s.ReservesItems = 1);";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@LenderID", lenderId);
+        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+        cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
+        AddTermsParameters(cmd, terms);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    // The lender declines a request (Requested -> Declined)
+    public Task<bool> DeclineRequestAsync(Guid loanId, Guid lenderId) =>
+        ChangeStatusAsync(loanId, lenderId, LoanStatuses.Requested, LoanStatuses.Declined);
+
+    // The borrower withdraws their own request (Requested -> Canceled)
+    public async Task<bool> WithdrawRequestAsync(Guid loanId, Guid borrowerId)
+    {
+        const string sql = @"
+            UPDATE dbo.Loan
+            SET Status = @Canceled
+            WHERE LoanID = @LoanID
+              AND BorrowerAccountID = @BorrowerID
+              AND Status = @Requested;";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Canceled", LoanStatuses.Canceled);
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+        cmd.Parameters.AddWithValue("@Requested", LoanStatuses.Requested);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    // Adds the six loan-term parameters shared by requesting and approving
+    private static void AddTermsParameters(SqlCommand cmd, LoanTerms terms)
+    {
+        cmd.Parameters.AddWithValue("@DateOfLoan", terms.DateOfLoan);
+        cmd.Parameters.AddWithValue("@DateOfExpectedReturn", terms.DateOfExpectedReturn);
+        cmd.Parameters.AddWithValue("@RentalPrice", (object?)terms.RentalPrice ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ReturnConditionRequirements", ToDbValue(terms.ReturnConditionRequirements));
+        cmd.Parameters.AddWithValue("@LateReturnPenalty", ToDbValue(terms.LateReturnPenalty));
+        cmd.Parameters.AddWithValue("@LossPenalty", ToDbValue(terms.LossPenalty));
     }
 }
