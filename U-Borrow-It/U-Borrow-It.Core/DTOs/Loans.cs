@@ -93,6 +93,8 @@ public class LoanHistoryFilter
     public bool IncludeLending { get; set; } = true;
     public bool IncludeBorrowing { get; set; } = true;
     public string? ItemSearch { get; set; }   // Blank means any item
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
 }
 
 // The terms of a loan proposed by a borrower in a request

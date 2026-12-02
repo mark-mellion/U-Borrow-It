@@ -575,6 +575,8 @@ const string sql = @"
                     JOIN dbo.LentItem li ON li.LentItemID = lli.LentItemID
                     WHERE lli.LoanID = l.LoanID
                       AND CHARINDEX(@ItemSearch, li.Title) > 0))
+              AND (@StartDate IS NULL OR l.DateOfLoan >= @StartDate)
+              AND (@EndDate IS NULL OR l.DateOfLoan < DATEADD(DAY, 1, @EndDate))
             ORDER BY l.DateOfLoan DESC;";
 
         var loans = new List<LoanHistoryEntry>();
@@ -585,6 +587,8 @@ const string sql = @"
         cmd.Parameters.AddWithValue("@IncludeLending", filter.IncludeLending);
         cmd.Parameters.AddWithValue("@IncludeBorrowing", filter.IncludeBorrowing);
         cmd.Parameters.AddWithValue("@ItemSearch", ToDbValue(filter.ItemSearch));
+        cmd.Parameters.AddWithValue("@StartDate", (object?)filter.StartDate?.Date ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@EndDate", (object?)filter.EndDate?.Date ?? DBNull.Value);
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {

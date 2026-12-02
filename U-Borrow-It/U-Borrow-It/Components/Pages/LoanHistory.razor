@@ -59,6 +59,20 @@ else
                     </RadzenStack>
                 </div>
 
+                <div>
+                    <RadzenText TextStyle="TextStyle.Subtitle2">Loan started</RadzenText>
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center"
+                                 Wrap="FlexWrap.Wrap" Gap="0.5rem">
+                        <RadzenDatePicker @bind-Value="startDate" TValue="DateTime?" DateFormat="d"
+                                          AllowClear="true" Placeholder="From"
+                                          Change="@((DateTime? _) => LoadHistory())" />
+                        <span>to</span>
+                        <RadzenDatePicker @bind-Value="endDate" TValue="DateTime?" DateFormat="d"
+                                          AllowClear="true" Placeholder="To"
+                                          Change="@((DateTime? _) => LoadHistory())" />
+                    </RadzenStack>
+                </div>
+
             </RadzenStack>
         </RadzenCard>
     }
@@ -107,6 +121,8 @@ else
 
     private string roleFilter = "All";
     private string itemSearch = "";
+    private DateTime? startDate;
+    private DateTime? endDate;
     private bool filtersOpen = false;
 
 // Looks up the signed-in user's AccountID, then loads their history.
@@ -142,11 +158,19 @@ else
     {
         errorMessage = "";
 
+        if (startDate != null && endDate != null && endDate < startDate)
+        {
+            errorMessage = "The end date can't be before the start date.";
+            return;
+        }
+
         var filter = new LoanHistoryFilter
         {
             IncludeLending = roleFilter != "Borrowing",
             IncludeBorrowing = roleFilter != "Lending",
-            ItemSearch = itemSearch
+            ItemSearch = itemSearch,
+            StartDate = startDate,
+            EndDate = endDate
         };
 
         try
