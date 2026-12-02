@@ -39,6 +39,8 @@ public static class LoanStatuses
     public const string Active = "Active";
     public const string Closed = "Closed";
     public const string Canceled = "Canceled";
+    public const string Requested = "Requested";
+    public const string Declined = "Declined";
 }
 
 public class LoanDetails
@@ -77,4 +79,31 @@ public class LoanHistoryEntry
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public DateTime? DateReturned { get; set; }
+}
+
+// The terms of a loan proposed by a borrower in a request
+public class LoanTerms
+{
+    public DateTime DateOfLoan { get; set; }
+    public DateTime DateOfExpectedReturn { get; set; }
+    public decimal? RentalPrice { get; set; }
+    public string? ReturnConditionRequirements { get; set; }
+    public string? LateReturnPenalty { get; set; }
+    public string? LossPenalty { get; set; }
+}
+
+// Another user's item that can be requested, for the Find Items page
+public class BorrowableItem
+{
+    public Guid LentItemID { get; set; }
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string OwnerName { get; set; } = "";
+}
+
+// One page of search results, plus how many matched in total so the page knows whether to show Previous and Next
+public class ItemSearchResult
+{
+    public List<BorrowableItem> Items { get; set; } = new();
+    public int TotalCount { get; set; }
 }
