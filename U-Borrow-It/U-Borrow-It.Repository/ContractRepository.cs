@@ -163,9 +163,10 @@ public class ContractRepository : IContractRepository
         return true;
     }
     
+    // Adds the borrower's signature and makes the loan Ready (Pending -> Ready) in one transaction
     public async Task<bool> SignAsBorrowerAsync(Guid loanId, Guid borrowerId, string signature)
     {
-        const string sql = @"
+        const string signSql = @"
             UPDATE c
             SET BorrowerSignature = @BorrowerSignature,
                 BorrowerSignedDate = GETUTCDATE()
@@ -177,13 +178,34 @@ public class ContractRepository : IContractRepository
               AND c.LenderSignature IS NOT NULL
               AND c.BorrowerSignature IS NULL;";
 
+        const string readySql = @"
+            UPDATE dbo.Loan
+            SET Status = @Ready
+            WHERE LoanID = @LoanID
+              AND BorrowerAccountID = @BorrowerID
+              AND Status = @Pending;";
+
         await using var conn = new SqlConnection(_connectionString);
         await conn.OpenAsync();
-        await using var cmd = new SqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@BorrowerSignature", signature.Trim());
-        cmd.Parameters.AddWithValue("@LoanID", loanId);
-        cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
-        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
-        return await cmd.ExecuteNonQueryAsync() > 0;
+        await using var transaction = conn.BeginTransaction();
+
+        foreach (var sql in new[] { signSql, readySql })
+        {
+            await using var cmd = new SqlCommand(sql, conn, transaction);
+            cmd.Parameters.AddWithValue("@BorrowerSignature", signature.Trim());
+            cmd.Parameters.AddWithValue("@LoanID", loanId);
+            cmd.Parameters.AddWithValue("@BorrowerID", borrowerId);
+            cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+            cmd.Parameters.AddWithValue("@Ready", LoanStatuses.Ready);
+
+            if (await cmd.ExecuteNonQueryAsync() == 0)
+            {
+                await transaction.RollbackAsync();
+                return false;
+            }
+        }
+
+        await transaction.CommitAsync();
+        return true;
     }
 }

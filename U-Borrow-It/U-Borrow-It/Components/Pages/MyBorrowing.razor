@@ -41,9 +41,15 @@ else
         <ul>
             @foreach (var loan in loans)
             {
-                var label = LoanStatusDisplay.Label(loan.Status, loan.DateOfExpectedReturn);
+                                var label = LoanStatusDisplay.Label(loan.Status, loan.DateOfExpectedReturn);
+                var stage = LoanStatusDisplay.ContractStage(loan.Status, loan.LenderSigned, isBorrower: true);
                 <li>
                     <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+                    @if (stage != null)
+                    {
+                        <RadzenBadge Text="@stage.Value.Text" BadgeStyle="@stage.Value.Style"
+                                     Variant="Variant.Outlined" IsPill="true" />
+                    }
                     <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
                         @loan.ItemTitles
                     </button>

@@ -49,8 +49,14 @@ else
             @foreach (var loan in loans)
             {
                 var label = LoanStatusDisplay.Label(loan.Status, loan.DateOfExpectedReturn);
+                var stage = LoanStatusDisplay.ContractStage(loan.Status, loan.LenderSigned, isBorrower: false);
                 <li>
                     <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+                    @if (stage != null)
+                    {
+                        <RadzenBadge Text="@stage.Value.Text" BadgeStyle="@stage.Value.Style"
+                                     Variant="Variant.Outlined" IsPill="true" />
+                    }
                     <button class="btn btn-link p-0" @onclick="() => OpenDetails(loan)">
                         @loan.ItemTitles
                     </button>
@@ -209,6 +215,11 @@ else
         {
             await UpdateLoanStatus(() => LoanRepo.CancelAsync(loan.LoanID, accountId),
                 "Cancel this loan? Its items will become available again.", "Loan canceled.");
+        }
+        else if (result is LoanDetailsResult.Activate)
+        {
+            await UpdateLoanStatus(() => LoanRepo.ActivateAsync(loan.LoanID, accountId),
+                "Have the items been handed over to the borrower?", "Loan activated.");
         }
         else if (result is LoanDetailsResult.Close)
         {

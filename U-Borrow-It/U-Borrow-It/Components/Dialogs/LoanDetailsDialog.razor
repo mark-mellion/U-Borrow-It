@@ -4,6 +4,11 @@
 <RadzenStack Gap="1rem">
     <div>
         <RadzenBadge Text="@label" BadgeStyle="@LoanStatusDisplay.Style(label)" IsPill="true" />
+        @if (stage != null)
+        {
+            <RadzenBadge Text="@stage.Value.Text" BadgeStyle="@stage.Value.Style"
+                         Variant="Variant.Outlined" IsPill="true" />
+        }
     </div>
 
     <div>
@@ -83,15 +88,25 @@
                   Variant="Variant.Outlined"
                   Click="@(() => DialogService.Close(LoanDetailsResult.Contract))" />
 
-        @if (ShowActions && !IsBorrower)
+    @if (ShowActions && !IsBorrower)
     {
-        @if (Loan.Status == LoanStatuses.Pending)
+        @if (Loan.Status == LoanStatuses.Pending || Loan.Status == LoanStatuses.Ready)
         {
-            <RadzenButton Text="Cancel loan"
-                          Icon="cancel"
-                          ButtonStyle="ButtonStyle.Danger"
-                          Variant="Variant.Outlined"
-                          Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                <RadzenButton Text="Cancel loan"
+                              Icon="cancel"
+                              ButtonStyle="ButtonStyle.Danger"
+                              Variant="Variant.Outlined"
+                              Click="@(() => DialogService.Close(LoanDetailsResult.Cancel))" />
+                @if (Loan.Status == LoanStatuses.Ready)
+                {
+                    <RadzenButton Text="Activate loan"
+                                  Icon="check"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  Click="@(() => DialogService.Close(LoanDetailsResult.Activate))" />
+                }
+            </RadzenStack>
+        }
         }
         else if (Loan.Status == LoanStatuses.Active)
         {
@@ -110,10 +125,12 @@
     public LoanDetails Loan { get; set; } = default!;
 
     private string label = "";
+    private (string Text, BadgeStyle Style)? stage;
 
     protected override void OnParametersSet()
     {
         label = LoanStatusDisplay.Label(Loan.Status, Loan.DateOfExpectedReturn);
+        stage = LoanStatusDisplay.ContractStage(Loan.Status, Loan.LenderSigned, IsBorrower);    
     }
 
     private static string OrNone(string? text) =>

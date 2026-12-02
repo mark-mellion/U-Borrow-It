@@ -288,10 +288,12 @@ const string sql = @"
                    items.ItemTitles,
                    l.DateOfLoan,
                    l.DateOfExpectedReturn,
-                   l.Status
+                   l.Status,
+                   CAST(CASE WHEN c.LenderSignature IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS LenderSigned                   
             FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
             JOIN dbo.LoanStatus s ON s.Name = l.Status
+            LEFT JOIN dbo.[Contract] c ON c.ContractID = l.ContractID            
             CROSS APPLY (
                 SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
                 FROM dbo.Loan_LentItem lli
@@ -316,7 +318,8 @@ const string sql = @"
                 ItemTitles           = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 DateOfLoan           = reader.GetDateTime(3),
                 DateOfExpectedReturn = reader.GetDateTime(4),
-                Status               = reader.GetString(5)
+                Status               = reader.GetString(5),
+                LenderSigned         = reader.GetBoolean(6)
             });
         }
         return loans;
@@ -330,10 +333,12 @@ const string sql = @"
                    items.ItemTitles,
                    l.DateOfLoan,
                    l.DateOfExpectedReturn,
-                   l.Status
+                   l.Status,
+                   CAST(CASE WHEN c.LenderSignature IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS LenderSigned                   
             FROM dbo.Loan l
             JOIN dbo.Account lender ON lender.AccountID = l.LenderID
             JOIN dbo.LoanStatus s ON s.Name = l.Status
+            LEFT JOIN dbo.[Contract] c ON c.ContractID = l.ContractID
             CROSS APPLY (
                 SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
                 FROM dbo.Loan_LentItem lli
@@ -358,7 +363,8 @@ const string sql = @"
                 ItemTitles           = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 DateOfLoan           = reader.GetDateTime(3),
                 DateOfExpectedReturn = reader.GetDateTime(4),
-                Status               = reader.GetString(5)
+                Status               = reader.GetString(5),
+                LenderSigned         = reader.GetBoolean(6)
             });
         }
         return loans;
@@ -373,7 +379,7 @@ const string sql = @"
             JOIN dbo.[Contract] c ON c.ContractID = l.ContractID
             WHERE l.LoanID = @LoanID
               AND l.LenderID = @LenderID
-              AND l.Status = @Pending
+              AND l.Status = @Ready
               AND c.LenderSignature IS NOT NULL
               AND c.BorrowerSignature IS NOT NULL;";
 
@@ -383,12 +389,30 @@ const string sql = @"
         cmd.Parameters.AddWithValue("@Active", LoanStatuses.Active);
         cmd.Parameters.AddWithValue("@LoanID", loanId);
         cmd.Parameters.AddWithValue("@LenderID", lenderId);
-        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+        cmd.Parameters.AddWithValue("@Ready", LoanStatuses.Ready);
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
-    public Task<bool> CancelAsync(Guid loanId, Guid lenderId) =>
-        ChangeStatusAsync(loanId, lenderId, LoanStatuses.Pending, LoanStatuses.Canceled);
+    // The lender cancels a loan that hasn't started yet (Pending or Ready).
+    public async Task<bool> CancelAsync(Guid loanId, Guid lenderId)
+    {
+        const string sql = @"
+            UPDATE dbo.Loan
+            SET Status = @Canceled
+            WHERE LoanID = @LoanID
+              AND LenderID = @LenderID
+              AND Status IN (@Pending, @Ready);";
+
+        await using var conn = new SqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Canceled", LoanStatuses.Canceled);
+        cmd.Parameters.AddWithValue("@LoanID", loanId);
+        cmd.Parameters.AddWithValue("@LenderID", lenderId);
+        cmd.Parameters.AddWithValue("@Pending", LoanStatuses.Pending);
+        cmd.Parameters.AddWithValue("@Ready", LoanStatuses.Ready);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
 
     // Closes an active loan and records how it came back.
     public async Task<bool> CloseAsync(Guid loanId, Guid lenderId, LoanReturn loanReturn)
@@ -439,28 +463,6 @@ const string sql = @"
         int rowsAffected = await cmd.ExecuteNonQueryAsync();
         return rowsAffected > 0;
     }
-    private async Task<bool> ChangeStatusAsync(
-        Guid loanId, Guid lenderId, string fromStatus, string toStatus, bool setReturnDate)
-    {
-        const string sql = @"
-            UPDATE dbo.Loan
-            SET Status = @ToStatus,
-                DateReturned = CASE WHEN @SetReturnDate = 1 THEN GETDATE() ELSE DateReturned END
-            WHERE LoanID = @LoanID
-              AND LenderID = @LenderID
-              AND Status = @FromStatus;";
-
-        await using var conn = new SqlConnection(_connectionString);
-        await conn.OpenAsync();
-        await using var cmd = new SqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@ToStatus", toStatus);
-        cmd.Parameters.AddWithValue("@SetReturnDate", setReturnDate);
-        cmd.Parameters.AddWithValue("@LoanID", loanId);
-        cmd.Parameters.AddWithValue("@LenderID", lenderId);
-        cmd.Parameters.AddWithValue("@FromStatus", fromStatus);
-        int rowsAffected = await cmd.ExecuteNonQueryAsync();
-        return rowsAffected > 0;
-    }
 
     // Returns every detail of one loan, including the borrower's
     // name and item titles. Only finds loans the lender made.
@@ -488,9 +490,11 @@ const string sql = @"
                         JOIN dbo.LentItem ci
                             ON ci.LentItemID = lci.LentItemID
                         WHERE lci.LoanID = l.LoanID
-                    ) AS CollateralItemTitles
+                    ) AS CollateralItemTitles,
+                    CAST(CASE WHEN c.LenderSignature IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS LenderSigned
                     FROM dbo.Loan l
             JOIN dbo.Account a ON a.AccountID = l.BorrowerAccountID
+            LEFT JOIN dbo.[Contract] c ON c.ContractID = l.ContractID
             CROSS APPLY (
                 SELECT STRING_AGG(li.Title, ', ') WITHIN GROUP (ORDER BY li.Title) AS ItemTitles
                 FROM dbo.Loan_LentItem lli
@@ -526,8 +530,9 @@ const string sql = @"
             LossPenalty                 = reader.IsDBNull(10) ? null : reader.GetString(10),
             ReturnConditionsMet         = reader.IsDBNull(11) ? null : reader.GetBoolean(11),
             ReturnedDamaged             = reader.IsDBNull(12) ? null : reader.GetBoolean(12),
-            ReturnNotes = reader.IsDBNull(13) ? null : reader.GetString(13),
-            CollateralItemTitles = reader.IsDBNull(14) ? "" : reader.GetString(14)
+            ReturnNotes                 = reader.IsDBNull(13) ? null : reader.GetString(13),
+            CollateralItemTitles        = reader.IsDBNull(14) ? "" : reader.GetString(14),
+            LenderSigned                = reader.GetBoolean(15)
         };
     }
 

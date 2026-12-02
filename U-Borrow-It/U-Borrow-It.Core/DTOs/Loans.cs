@@ -31,6 +31,7 @@ public class ActiveLoan
     public DateTime DateOfLoan { get; set; }
     public DateTime DateOfExpectedReturn { get; set; }
     public string Status { get; set; } = "";
+    public bool LenderSigned { get; set; }
 }
 
 public static class LoanStatuses
@@ -41,6 +42,7 @@ public static class LoanStatuses
     public const string Canceled = "Canceled";
     public const string Requested = "Requested";
     public const string Declined = "Declined";
+    public const string Ready = "Ready";
 }
 
 public class LoanDetails
@@ -60,6 +62,7 @@ public class LoanDetails
     public bool? ReturnedDamaged { get; set; }
     public string? ReturnNotes { get; set; }
     public string CollateralItemTitles { get; set; } = "";
+    public bool LenderSigned { get; set; }
 }
 
 public class LoanReturn

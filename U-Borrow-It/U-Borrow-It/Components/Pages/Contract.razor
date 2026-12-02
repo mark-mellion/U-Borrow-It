@@ -78,7 +78,7 @@ else
             </RadzenStack>
         }
         
-        @if (contract.LoanStatus == LoanStatuses.Pending && contract.BorrowerSignature != null)
+        @if (contract.LoanStatus == LoanStatuses.Ready)
         {
             @if (isLender)
             {
